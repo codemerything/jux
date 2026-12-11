@@ -1,8 +1,40 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useRef, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { phoneServices } from '../../data/services';
 import MediaLightbox from '../ui/MediaLightbox';
-import WebGLPhone from '../ui/WebGLPhone';
+
+const loadWebGLPhone = () => import('../ui/WebGLPhone');
+const WebGLPhone = lazy(loadWebGLPhone);
+
+// Which phone slot CSS actually shows: the desktop one (lg and up) or the mobile one (below md).
+// Between the two breakpoints both slots are display:none, so no phone is mounted at all.
+const getPhoneSlot = () => {
+    if (typeof window === 'undefined') return 'desktop';
+    if (window.matchMedia('(min-width: 1024px)').matches) return 'desktop';
+    if (window.matchMedia('(max-width: 767.98px)').matches) return 'mobile';
+    return 'none';
+};
+
+const usePhoneSlot = () => {
+    const [slot, setSlot] = useState(getPhoneSlot);
+
+    useEffect(() => {
+        const queries = [
+            window.matchMedia('(min-width: 1024px)'),
+            window.matchMedia('(max-width: 767.98px)'),
+        ];
+        const sync = () => setSlot(getPhoneSlot());
+
+        sync();
+        queries.forEach((query) => query.addEventListener('change', sync));
+
+        return () => {
+            queries.forEach((query) => query.removeEventListener('change', sync));
+        };
+    }, []);
+
+    return slot;
+};
 
 const phoneSlideEntries = Object.entries(
     import.meta.glob('../../../heroImages/phoneslides/*.{jpg,jpeg,png,webp,avif,mp4,webm,mov}', {
@@ -86,6 +118,22 @@ const rafSmoothScroll = (targetY, duration = 340) => {
     };
 
     _rafScrollId = requestAnimationFrame(step);
+};
+
+const whenPageIsIdle = (callback) => {
+    const schedule = () => {
+        if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(callback, { timeout: 1500 });
+        } else {
+            window.setTimeout(callback, 200);
+        }
+    };
+
+    if (document.readyState === 'complete') {
+        schedule();
+    } else {
+        window.addEventListener('load', schedule, { once: true });
+    }
 };
 
 const subscribeViewportChanges = (callback) => {
@@ -248,6 +296,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     const [activeService, setActiveService] = useState(1);
     const [shouldLoadPhoneMedia, setShouldLoadPhoneMedia] = useState(false);
     const [previewBounds, setPreviewBounds] = useState(null);
+    const phoneSlot = usePhoneSlot();
     const cardsRef = useRef([]);
     const sectionRef = useRef(null);
     const headerRef = useRef(null);
@@ -319,8 +368,11 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             (entries) => {
                 entries.forEach((entry) => {
                     if (entry.isIntersecting) {
-                        setShouldLoadPhoneMedia(true);
                         observer.disconnect();
+                        // On phones this section sits just under the first screen, so this fires during
+                        // page load. Wait for the load to finish and the page to go idle before building
+                        // the 3D phone and fetching its videos, so they don't compete with first paint.
+                        whenPageIsIdle(() => setShouldLoadPhoneMedia(true));
                     }
                 });
             },
@@ -335,6 +387,16 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             observer.disconnect();
         };
     }, [shouldLoadPhoneMedia]);
+
+    useEffect(() => {
+        const warm = () => { loadWebGLPhone().catch(() => {}); };
+        if ('requestIdleCallback' in window) {
+            const id = window.requestIdleCallback(warm, { timeout: 2500 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const id = window.setTimeout(warm, 1200);
+        return () => window.clearTimeout(id);
+    }, []);
 
     React.useLayoutEffect(() => {
         if (!isPreviewOpen) {
@@ -657,11 +719,13 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                     <div className="mx-auto grid max-w-[1280px] grid-cols-1 items-start gap-8 lg:grid-cols-2 lg:gap-16">
                         <div className="hidden lg:block sticky top-24">
                             <div className="relative flex flex-col items-center -mt-[50px]">
-                                <PhoneMockup
-                                    activeService={activeService}
-                                    shouldLoadMedia={shouldLoadPhoneMedia}
-                                    suspendPlayback={isPreviewOpen}
-                                />
+                                {phoneSlot === 'desktop' && (
+                                    <PhoneMockup
+                                        activeService={activeService}
+                                        shouldLoadMedia={shouldLoadPhoneMedia}
+                                        suspendPlayback={isPreviewOpen}
+                                    />
+                                )}
                                 <PhonePreviewButton
                                     onClick={handleOpenPhonePreview}
                                     className="absolute left-1/2 top-full -translate-x-1/2 -translate-y-6 z-20"
@@ -761,12 +825,14 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                         backfaceVisibility: 'hidden',
                                     }}
                                 >
-                                    <PhoneMockup
-                                        activeService={activeService}
-                                        shouldLoadMedia={shouldLoadPhoneMedia}
-                                        suspendPlayback={isPreviewOpen}
-                                        className="w-full"
-                                    />
+                                    {phoneSlot === 'mobile' && (
+                                        <PhoneMockup
+                                            activeService={activeService}
+                                            shouldLoadMedia={shouldLoadPhoneMedia}
+                                            suspendPlayback={isPreviewOpen}
+                                            className="w-full"
+                                        />
+                                    )}
                                 </div>
                             </div>
                             <div className="pointer-events-auto absolute bottom-[114px] right-4 z-30">
@@ -901,26 +967,30 @@ function ProgramMark({ label }) {
 }
 
 function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback = false, className = '' }) {
+    const placeholder = (
+        <div
+            className={className ? `relative ${className}` : 'relative'}
+            style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
+        >
+            {/* Pre-load placeholder for layout stability */}
+            <div className="absolute inset-x-0 bottom-0 top-[60px] rounded-t-[60px] bg-black/5 animate-pulse" />
+        </div>
+    );
+
     if (!shouldLoadMedia) {
-        return (
-            <div
-                className={className ? `relative ${className}` : 'relative'}
-                style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
-            >
-                {/* Pre-load placeholder for layout stability */}
-                <div className="absolute inset-x-0 bottom-0 top-[60px] rounded-t-[60px] bg-black/5 animate-pulse" />
-            </div>
-        );
+        return placeholder;
     }
 
     return (
-        <WebGLPhone
-            activeService={activeService}
-            screenStyles={serviceScreenStyles}
-            suspendPlayback={suspendPlayback}
-            className={className ? `relative ${className}` : 'relative'}
-            style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
-        />
+        <Suspense fallback={placeholder}>
+            <WebGLPhone
+                activeService={activeService}
+                screenStyles={serviceScreenStyles}
+                suspendPlayback={suspendPlayback}
+                className={className ? `relative ${className}` : 'relative'}
+                style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
+            />
+        </Suspense>
     );
 }
 

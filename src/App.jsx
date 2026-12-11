@@ -1,7 +1,10 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import HomePage from './pages/HomePage';
-import ContactPage from './pages/ContactPage';
+
+// The contact page loads as its own chunk, warmed up shortly after the home page settles
+const loadContactPage = () => import('./pages/ContactPage');
+const ContactPage = lazy(loadContactPage);
 
 function ScrollToTop() {
     const location = useLocation();
@@ -18,13 +21,25 @@ function ScrollToTop() {
 }
 
 export default function App() {
+    useEffect(() => {
+        const warm = () => { loadContactPage().catch(() => {}); };
+        if ('requestIdleCallback' in window) {
+            const id = window.requestIdleCallback(warm, { timeout: 4000 });
+            return () => window.cancelIdleCallback(id);
+        }
+        const id = window.setTimeout(warm, 2000);
+        return () => window.clearTimeout(id);
+    }, []);
+
     return (
         <>
             <ScrollToTop />
-            <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/contact" element={<ContactPage />} />
-            </Routes>
+            <Suspense fallback={<div className="min-h-screen bg-black" />}>
+                <Routes>
+                    <Route path="/" element={<HomePage />} />
+                    <Route path="/contact" element={<ContactPage />} />
+                </Routes>
+            </Suspense>
         </>
     );
 }

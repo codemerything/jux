@@ -7,6 +7,24 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
     const videoRefs = useRef([]);
     const screenMaterialsRef = useRef([]);
     const targetOpacitiesRef = useRef([1, 0, 0, 0]);
+    // Latest props + on-screen state, readable from the render loop without re-running the scene effect
+    const playbackStateRef = useRef({ activeService, suspendPlayback, isVisible: false });
+    const syncVideosRef = useRef(() => {});
+
+    syncVideosRef.current = () => {
+        const { activeService: service, suspendPlayback: suspended, isVisible } = playbackStateRef.current;
+        const activeIndex = Math.max(0, service - 1);
+
+        videoRefs.current.forEach((video, index) => {
+            if (!video) return;
+            // Only the active screen's video decodes, and only while the phone is on (or near) screen
+            if (isVisible && !suspended && !document.hidden && index === activeIndex) {
+                video.play().catch(() => {});
+            } else {
+                video.pause();
+            }
+        });
+    };
 
     // Handle incoming prop changes dynamically on the WebGL materials 
     // without triggering React re-renders or breaking the Three.js loop
@@ -19,15 +37,9 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
 
     useEffect(() => {
         // Suspend/Resume videos on demand
-        videoRefs.current.forEach((video, index) => {
-            if (!video) return;
-            const activeIndex = Math.max(0, activeService - 1);
-            if (!suspendPlayback && index === activeIndex) {
-                video.play().catch(() => {});
-            } else {
-                video.pause();
-            }
-        });
+        playbackStateRef.current.activeService = activeService;
+        playbackStateRef.current.suspendPlayback = suspendPlayback;
+        syncVideosRef.current();
     }, [activeService, suspendPlayback]);
 
     useEffect(() => {
@@ -629,14 +641,24 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
         // --- 10. Render Loop & Visibility Culling ---
         let reqId = null;
         let isVisible = false;
+        let isReady = false;
+        let isDisposed = false;
+
+        const startLoop = () => {
+            if (isReady && isVisible && reqId === null) {
+                animate();
+            }
+        };
 
         const visibilityObserver = new IntersectionObserver((entries) => {
             entries.forEach((entry) => {
                 const wasVisible = isVisible;
                 isVisible = entry.isIntersecting;
-                
+                playbackStateRef.current.isVisible = isVisible;
+                syncVideosRef.current();
+
                 if (isVisible && !wasVisible) {
-                    animate(); 
+                    startLoop(); 
                 } else if (!isVisible && reqId !== null) {
                     cancelAnimationFrame(reqId); 
                     reqId = null;
@@ -646,8 +668,30 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
         
         visibilityObserver.observe(container);
 
+        const handleDocumentVisibility = () => syncVideosRef.current();
+        document.addEventListener('visibilitychange', handleDocumentVisibility);
+
+        // The LED matrix only changes when its frame or blink state changes (every ~2s),
+        // so redraw and re-upload the texture only then. Same pixels at the same moments.
+        let lastMatrixKey = -1;
+
+        // Compile the shaders without freezing the page: compileAsync lets the GPU link them in the
+        // background (KHR_parallel_shader_compile) instead of blocking on the first rendered frame.
+        const whenCompiled = typeof renderer.compileAsync === 'function'
+            ? renderer.compileAsync(scene, camera).catch(() => {})
+            : Promise.resolve();
+
+        whenCompiled.then(() => {
+            if (isDisposed) return;
+            isReady = true;
+            startLoop();
+        });
+
         function animate() {
-            if (!isVisible) return;
+            if (!isVisible || isDisposed) {
+                reqId = null;
+                return;
+            }
             reqId = requestAnimationFrame(animate);
 
             const timeSec = performance.now() * 0.001; 
@@ -669,25 +713,30 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
             }
 
             // Draw to the retro LED matrix on the back of the phone
-            matrixCtx.fillStyle = "#020000"; 
-            matrixCtx.fillRect(0, 0, 96, 64);
-            matrixCtx.shadowBlur = 8;
-            matrixCtx.shadowColor = "#ff6b35";
             const frameIndex = Math.floor(timeSec * 0.5) % animFrames.length;
             const currentFrame = animFrames[frameIndex];
-            matrixCtx.fillStyle = "#ff6b35"; 
             const isBlinking = (Math.floor(timeSec * 5) % 15 === 0);
-            for (let y = 0; y < 8; y++) {
-                const row = currentFrame[y];
-                for (let x = 0; x < 8; x++) {
-                    if (row[x] === 'X') {
-                        if (frameIndex === 0 && isBlinking && y === 1) continue; 
-                        matrixCtx.fillRect(x * 6 + 25, y * 6 + 9, 4, 4); 
+            const matrixKey = frameIndex * 2 + (frameIndex === 0 && isBlinking ? 1 : 0);
+
+            if (matrixKey !== lastMatrixKey) {
+                lastMatrixKey = matrixKey;
+                matrixCtx.fillStyle = "#020000";
+                matrixCtx.fillRect(0, 0, 96, 64);
+                matrixCtx.shadowBlur = 8;
+                matrixCtx.shadowColor = "#ff6b35";
+                matrixCtx.fillStyle = "#ff6b35";
+                for (let y = 0; y < 8; y++) {
+                    const row = currentFrame[y];
+                    for (let x = 0; x < 8; x++) {
+                        if (row[x] === 'X') {
+                            if (frameIndex === 0 && isBlinking && y === 1) continue;
+                            matrixCtx.fillRect(x * 6 + 25, y * 6 + 9, 4, 4);
+                        }
                     }
                 }
+                matrixCtx.shadowBlur = 0;
+                matrixTex.needsUpdate = true;
             }
-            matrixCtx.shadowBlur = 0;
-            matrixTex.needsUpdate = true;
 
             // Lerp active screen opacities
             screenMaterialsRef.current.forEach((mat, i) => {
@@ -704,9 +753,36 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
         }
 
         return () => {
+            isDisposed = true;
             if (reqId !== null) cancelAnimationFrame(reqId);
             visibilityObserver.disconnect();
             resizeObserver.disconnect();
+            document.removeEventListener('visibilitychange', handleDocumentVisibility);
+            playbackStateRef.current.isVisible = false;
+            videoRefs.current.forEach((video) => video?.pause());
+            controls.dispose();
+
+            // Free GPU memory: the phone now unmounts when the layout switches slots
+            const disposedTextures = new Set();
+            const disposeMaterial = (material) => {
+                ['map', 'emissiveMap', 'alphaMap'].forEach((key) => {
+                    const texture = material[key];
+                    if (texture && !disposedTextures.has(texture)) {
+                        disposedTextures.add(texture);
+                        texture.dispose();
+                    }
+                });
+                material.dispose();
+            };
+            [scene, envScene].forEach((root) => {
+                root.traverse((object) => {
+                    if (!object.isMesh) return;
+                    object.geometry?.dispose();
+                    (Array.isArray(object.material) ? object.material : [object.material]).forEach(disposeMaterial);
+                });
+            });
+            renderTarget.dispose();
+            pmremGenerator.dispose();
             renderer.dispose();
             if (container && renderer.domElement && container.contains(renderer.domElement)) {
                 container.removeChild(renderer.domElement);

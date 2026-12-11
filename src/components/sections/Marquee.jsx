@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, forwardRef } from 'react';
+import { useEffect, useMemo, useRef, useState, forwardRef } from 'react';
 import { motion } from 'framer-motion';
 import MediaLightbox from '../ui/MediaLightbox';
 
@@ -297,7 +297,9 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
     const inertiaVelocityRef = useRef(0);
     const pauseAutoRotateUntilRef = useRef(0);
     const config = getViewportConfig(viewportWidth);
-    const cards = marqueeCardSet.slice(0, config.cardCount);
+    // Stable array per breakpoint so the animation loop is not torn down on every re-render
+    const cards = useMemo(() => marqueeCardSet.slice(0, config.cardCount), [config.cardCount]);
+    const isOnScreenRef = useRef(true);
     const isTouchCarousel = viewportWidth < 768;
     const lightboxSlides = lightboxCardSet.map(card => ({
         type: 'image',
@@ -322,6 +324,7 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
 
     useEffect(() => {
         lastTimeRef.current = null;
+        const shadowEls = [];
 
         const animate = now => {
             if (lastTimeRef.current === null) {
@@ -355,7 +358,7 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
             cards.forEach((_, index) => {
                 const el = cardRefs.current[index];
                 if (!el) return;
-                const shadowEl = el.querySelector('.orbit-card-shadow');
+                const shadowEl = shadowEls[index] ?? (shadowEls[index] = el.querySelector('.orbit-card-shadow'));
                 
                 const seed = index / total;
                 const baseAngle = currentRotation + seed * TAU;
@@ -410,12 +413,44 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
             frameRef.current = window.requestAnimationFrame(animate);
         };
 
-        frameRef.current = window.requestAnimationFrame(animate);
+        // Run the loop only while the ring is on (or near) screen. Off screen nothing is drawn,
+        // and on return it continues from the same rotation it stopped at.
+        const start = () => {
+            if (frameRef.current !== null) return;
+            lastTimeRef.current = null;
+            frameRef.current = window.requestAnimationFrame(animate);
+        };
+        const stop = () => {
+            if (frameRef.current === null) return;
+            window.cancelAnimationFrame(frameRef.current);
+            frameRef.current = null;
+        };
+
+        const stage = stageRef.current;
+        let observer = null;
+
+        if (stage && typeof IntersectionObserver !== 'undefined') {
+            observer = new IntersectionObserver(
+                ([entry]) => {
+                    isOnScreenRef.current = entry.isIntersecting;
+                    if (entry.isIntersecting) {
+                        start();
+                    } else {
+                        stop();
+                    }
+                },
+                { rootMargin: '200px 0px' }
+            );
+            observer.observe(stage);
+        }
+
+        if (isOnScreenRef.current) {
+            start();
+        }
 
         return () => {
-            if (frameRef.current !== null) {
-                window.cancelAnimationFrame(frameRef.current);
-            }
+            observer?.disconnect();
+            stop();
         };
     }, [config, cards, isTouchCarousel]);
 

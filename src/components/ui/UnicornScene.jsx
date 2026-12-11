@@ -3,6 +3,14 @@ import { useEffect, useId, useRef } from 'react';
 const UNICORN_SDK_URL =
     'https://cdn.jsdelivr.net/gh/hiunicornstudio/unicornstudio.js@v2.1.5/dist/unicornStudio.umd.js';
 
+// Module-level so the default keeps one identity; a fresh object each render re-ran the effect
+// below and rebuilt the whole WebGL scene on every parent re-render.
+const DEFAULT_INTERACTIVITY = {
+    mouse: {
+        disableMobile: true,
+    },
+};
+
 let unicornScriptPromise;
 
 function loadUnicornStudio() {
@@ -61,11 +69,7 @@ export default function UnicornScene({
     altText = 'Decorative animated Unicorn Studio scene',
     ariaLabel = 'Decorative animated Unicorn Studio scene',
     ariaHidden = true,
-    interactivity = {
-        mouse: {
-            disableMobile: true,
-        },
-    },
+    interactivity = DEFAULT_INTERACTIVITY,
 }) {
     const rawId = useId();
     const elementId = `unicorn-scene-${rawId.replace(/:/g, '')}`;

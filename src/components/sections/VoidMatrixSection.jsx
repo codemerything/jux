@@ -20,6 +20,59 @@ const laptopWideSlides = Object.fromEntries(
 export default function VoidMatrixSection() {
     const [activeService, setActiveService] = useState(0);
     const cardRefs = useRef([]);
+    const sectionRef = useRef(null);
+    // The laptop column is display:none below 1024px (VoidMatrix.css), so its shader is only mounted when it can be seen
+    const [isLaptopVisible, setIsLaptopVisible] = useState(() => (
+        typeof window === 'undefined' ? true : window.matchMedia('(min-width: 1024px)').matches
+    ));
+
+    useEffect(() => {
+        const query = window.matchMedia('(min-width: 1024px)');
+        const sync = () => setIsLaptopVisible(query.matches);
+
+        sync();
+        query.addEventListener('change', sync);
+
+        return () => query.removeEventListener('change', sync);
+    }, []);
+
+    // Pause looping CSS and SVG animations for whatever is off screen: the whole section, and each
+    // card on its own (the section is several screens tall). They resume from the same point when
+    // they come back into view, so nothing looks different on screen.
+    useEffect(() => {
+        const section = sectionRef.current;
+        if (!section || typeof IntersectionObserver === 'undefined') return undefined;
+
+        const cards = cardRefs.current.filter(Boolean);
+        const observer = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    const isOffscreen = !entry.isIntersecting;
+                    entry.target.classList.toggle('is-offscreen', isOffscreen);
+
+                    if (entry.target === section) return;
+
+                    entry.target.querySelectorAll('svg').forEach((svg) => {
+                        if (isOffscreen) {
+                            svg.pauseAnimations?.();
+                        } else {
+                            svg.unpauseAnimations?.();
+                        }
+                    });
+                });
+            },
+            { rootMargin: '150px 0px' }
+        );
+
+        observer.observe(section);
+        cards.forEach((card) => observer.observe(card));
+
+        return () => {
+            observer.disconnect();
+            [section, ...cards].forEach((el) => el.classList.remove('is-offscreen'));
+            cards.forEach((card) => card.querySelectorAll('svg').forEach((svg) => svg.unpauseAnimations?.()));
+        };
+    }, []);
 
     // Scroll mapping logic lifted exactly from Legacy LaptopServices
     useEffect(() => {
@@ -71,7 +124,7 @@ export default function VoidMatrixSection() {
     const slideKey = `laptop-slide-${activeService}`;
 
     return (
-        <section id="void-matrix" className="void-matrix-bg relative pt-[150px] pb-[150px]">
+        <section id="void-matrix" ref={sectionRef} className="void-matrix-bg relative pt-[150px] pb-[150px]">
             <div className="void-matrix-container layout-grid relative z-10 px-6 lg:px-0">
                 
                 {/* Left Column: Primary Interaction Cards */}
@@ -287,7 +340,7 @@ export default function VoidMatrixSection() {
                                                 <img src={laptopWideSlides.wideslide2} alt="" className="h-full w-auto max-w-none" />
                                             ) : activeService === 2 ? (
                                                 <div className="relative h-full w-full overflow-hidden bg-[#002440]">
-                                                    <UnicornScene
+                                                    {isLaptopVisible && <UnicornScene
                                                         filePath="/unicorn/laptop-creative-direction.json"
                                                         className="absolute inset-0"
                                                         scale={0.9}
@@ -297,7 +350,7 @@ export default function VoidMatrixSection() {
                                                         altText="Interactive aquatic shader inside the interactive product experiences laptop slide"
                                                         ariaLabel="Decorative Unicorn Studio shader inside the interactive product experiences laptop slide"
                                                         ariaHidden
-                                                    />
+                                                    />}
                                                 </div>
                                             ) : activeService === 3 && laptopWideSlides.wideslide4 ? (
                                                 <img src={laptopWideSlides.wideslide4} alt="" className="h-auto w-full self-start" />

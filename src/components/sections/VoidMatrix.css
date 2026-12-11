@@ -920,3 +920,15 @@
   45%, 55% { left: 50%; }
   75%, 100% { left: 90%; }
 }
+
+/* Performance: the section, and each card inside it, gets .is-offscreen while it is out of view
+   (set from VoidMatrixSection.jsx). Looping animations hold where they are until it returns.
+   Nothing on screen changes. */
+.void-matrix-bg.is-offscreen *,
+.void-matrix-bg.is-offscreen *::before,
+.void-matrix-bg.is-offscreen *::after,
+.void-matrix-bg .is-offscreen *,
+.void-matrix-bg .is-offscreen *::before,
+.void-matrix-bg .is-offscreen *::after {
+  animation-play-state: paused !important;
+}

@@ -21,6 +21,9 @@ export default function UnicornHeroBackground() {
         };
     }, []);
 
+    const isDesktop = viewportWidth >= 768;
+    const isTablet = viewportWidth < 1280;
+
     useEffect(() => {
         const video = mobileVideoRef.current;
 
@@ -48,14 +51,31 @@ export default function UnicornHeroBackground() {
         video.addEventListener('loadeddata', handleReady);
         video.addEventListener('canplay', handleReady);
 
+        // Stop decoding while the hero is off screen or the tab is hidden; resume on return
+        let isOnScreen = true;
+        const syncPlayback = () => {
+            if (isOnScreen && !document.hidden) {
+                tryPlay();
+            } else {
+                video.pause();
+            }
+        };
+        const observer = typeof IntersectionObserver === 'undefined'
+            ? null
+            : new IntersectionObserver(([entry]) => {
+                isOnScreen = entry.isIntersecting;
+                syncPlayback();
+            }, { rootMargin: '200px 0px' });
+        observer?.observe(video);
+        document.addEventListener('visibilitychange', syncPlayback);
+
         return () => {
             video.removeEventListener('loadeddata', handleReady);
             video.removeEventListener('canplay', handleReady);
+            observer?.disconnect();
+            document.removeEventListener('visibilitychange', syncPlayback);
         };
-    }, []);
-
-    const isDesktop = viewportWidth >= 768;
-    const isTablet = viewportWidth < 1280;
+    }, [isDesktop]);
 
     return (
         <>

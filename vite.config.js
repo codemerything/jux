@@ -8,4 +8,16 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ],
+    build: {
+        rollupOptions: {
+            output: {
+                // three.js only loads with the 3D phone chunk; React and framer-motion cache separately from app code
+                manualChunks: {
+                    'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+                    'vendor-motion': ['framer-motion'],
+                    'vendor-three': ['three'],
+                },
+            },
+        },
+    },
 })
