@@ -1404,7 +1404,6 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                             activeService={activeService}
                                             shouldLoadMedia={shouldLoadPhoneMedia}
                                             suspendPlayback={isPreviewOpen}
-                                            stepTurn={isStage}
                                             className="w-full"
                                         />
                                     )}
