@@ -2,7 +2,7 @@ import React, { useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-export default function WebGLPhone({ activeService, screenStyles, suspendPlayback, className = '', style = {} }) {
+export default function WebGLPhone({ activeService, screenStyles, suspendPlayback, stepTurn = false, className = '', style = {} }) {
     const containerRef = useRef(null);
     const videoRefs = useRef([]);
     const screenMaterialsRef = useRef([]);
@@ -37,12 +37,12 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
 
         // Phones: a short turn of the handset on each service change (read by the render loop)
         const previous = stepTurnRef.current.service;
-        if (previous !== null && previous !== activeService) {
+        if (stepTurn && previous !== null && previous !== activeService) {
             stepTurnRef.current.startedAt = performance.now();
             stepTurnRef.current.direction = activeService > previous ? 1 : -1;
         }
         stepTurnRef.current.service = activeService;
-    }, [activeService]);
+    }, [activeService, stepTurn]);
 
     useEffect(() => {
         // Suspend/Resume videos on demand

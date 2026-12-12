@@ -109,7 +109,12 @@ const STAGE_SETTLE_ENABLED = readStageParam('stagesettle') !== '0';
 // Second mode, ?stage=pager: the service text is its own small scroller under the header with native
 // CSS scroll snapping, so the browser itself pages one service per swipe (no script moves the text).
 // ?stagepage=45 sets the page height in svh, ?stagealign=0 stops the stage lining itself up with the screen.
-const STAGE_MODE = readStageParam('stage') === 'pager' ? 'pager' : 'runway';
+// While it is being judged on real phones the stage is OFF unless the URL asks for it
+// (?stage=runway or ?stage=pager), so the page is unchanged for everyone else.
+const STAGE_MODE = (() => {
+    const value = readStageParam('stage');
+    return value === 'pager' || value === 'runway' ? value : 'off';
+})();
 const STAGE_PAGE_SVH = (() => {
     const value = Number.parseFloat(readStageParam('stagepage'));
     return Number.isFinite(value) && value >= 30 && value <= 100 ? value : 40;
@@ -356,9 +361,9 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     const [shouldLoadPhoneMedia, setShouldLoadPhoneMedia] = useState(false);
     const [previewBounds, setPreviewBounds] = useState(null);
     const phoneSlot = usePhoneSlot();
-    const isStage = phoneSlot === 'mobile';
+    const isStage = phoneSlot === 'mobile' && STAGE_MODE !== 'off';
     const isPager = isStage && STAGE_MODE === 'pager';
-    const isRunway = isStage && !isPager;
+    const isRunway = isStage && STAGE_MODE === 'runway';
     const stagePagerRef = useRef(null);
     const [stageEntered, setStageEntered] = useState(false);
     const stageRunwayRef = useRef(null);
@@ -1369,6 +1374,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                             activeService={activeService}
                                             shouldLoadMedia={shouldLoadPhoneMedia}
                                             suspendPlayback={isPreviewOpen}
+                                            stepTurn={isStage}
                                             className="w-full"
                                         />
                                     )}
@@ -1505,7 +1511,7 @@ function ProgramMark({ label }) {
     );
 }
 
-function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback = false, className = '' }) {
+function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback = false, stepTurn = false, className = '' }) {
     const placeholder = (
         <div
             className={className ? `relative ${className}` : 'relative'}
@@ -1526,6 +1532,7 @@ function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback =
                 activeService={activeService}
                 screenStyles={serviceScreenStyles}
                 suspendPlayback={suspendPlayback}
+                stepTurn={stepTurn}
                 className={className ? `relative ${className}` : 'relative'}
                 style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
             />
