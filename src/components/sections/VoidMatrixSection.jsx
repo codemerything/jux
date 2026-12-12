@@ -19,6 +19,8 @@ const laptopWideSlides = Object.fromEntries(
 
 // Phone-size copies of the laptop slides, shown on the back of a picked-up card (the laptop itself
 // is hidden on phones). Card 3's laptop slide is a live shader on desktop; its back uses the still.
+import platformsBack from '../../../heroImages/cardbacks/platforms.svg';
+
 const cardBacks = Object.fromEntries(
     Object.entries(
         import.meta.glob('../../../heroImages/cardbacks/*.webp', { eager: true, import: 'default' })
@@ -142,7 +144,7 @@ export default function VoidMatrixSection() {
                     <div ref={(el) => (cardRefs.current[0] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-1"
-                            backImage={cardBacks.back1}
+                            backImage={platformsBack}
                             title="Digital Infrastructure"
                             subtitle="CMS, assets, and deployment move through one stable operating layer."
                             statusText="System Live"
