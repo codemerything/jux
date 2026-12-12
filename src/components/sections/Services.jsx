@@ -274,9 +274,10 @@ const useMobileRevealProgress = (targetRef, { start = 0.72, end = 0.42 } = {}) =
     return progress;
 };
 
-const useMobileRevealEffects = (targetRef, lineRefs, { start = 0.72, end = 0.42 } = {}) => {
+const useMobileRevealEffects = (targetRef, lineRefs, { start = 0.72, end = 0.42, oneShot = false } = {}) => {
     useEffect(() => {
         let frameId = null;
+        let revealed = false;
 
         const applyStyle = (el, progress, distance) => {
             if (!el) return;
@@ -284,8 +285,36 @@ const useMobileRevealEffects = (targetRef, lineRefs, { start = 0.72, end = 0.42 
             el.style.transform = `translateY(${(1 - progress) * distance}px)`;
         };
 
+        // One-shot: the lines play in once on a timer when the header arrives, then stay put.
+        // (Scrubbing them to the scroll position looked uneven on a real iPhone.)
+        const playOnce = (el, delay) => {
+            if (!el) return;
+            el.style.transition = `opacity 480ms ease-out ${delay}ms, transform 620ms ${STAGE_EASE} ${delay}ms`;
+            el.style.opacity = '1';
+            el.style.transform = 'translateY(0px)';
+        };
+
         const syncProgress = () => {
             frameId = null;
+
+            if (oneShot) {
+                if (revealed) return;
+                const lines = [lineRefs.lineOne.current, lineRefs.lineTwo.current, lineRefs.rule.current];
+                const isPhone = typeof window !== 'undefined' && window.innerWidth < 768 && targetRef.current;
+
+                if (!isPhone) {
+                    lines.forEach((el) => applyStyle(el, 1, 0));
+                    return;
+                }
+
+                if (targetRef.current.getBoundingClientRect().top < getViewportHeight() * 0.66) {
+                    revealed = true;
+                    lines.forEach((el, i) => playOnce(el, i * 70));
+                } else {
+                    lines.forEach((el) => applyStyle(el, 0, 14));
+                }
+                return;
+            }
 
             let nextProgress = 1;
             if (typeof window !== 'undefined' && window.innerWidth < 768 && targetRef.current) {
@@ -324,7 +353,7 @@ const useMobileRevealEffects = (targetRef, lineRefs, { start = 0.72, end = 0.42 
                 window.cancelAnimationFrame(frameId);
             }
         };
-    }, [end, start, targetRef, lineRefs]);
+    }, [end, start, targetRef, lineRefs, oneShot]);
 };
 
 function EyeIcon() {
@@ -393,7 +422,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     const headerLineTwoRef = useRef(null);
     const lineRefs = useRef({ lineOne: headerLineOneRef, lineTwo: headerLineTwoRef, rule: ruleRef });
 
-    useMobileRevealEffects(headerRef, lineRefs.current, { start: 0.58, end: 0.18 });
+    useMobileRevealEffects(headerRef, lineRefs.current, { start: 0.58, end: 0.18, oneShot: STAGE_MODE !== 'off' });
 
     const lockSectionSnap = (duration = 760) => {
         sectionSnapStateRef.current.isProgrammaticScroll = true;
@@ -728,7 +757,8 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             // and the showing text drifts a few pixels with the finger.
             const entered = metrics.sectionTop < viewportHeight * 0.55;
             if (stageLineRef.current) {
-                const fill = entered ? clamp((clamp(raw, 0, stepCount) + 0.5) / stepCount) : 0;
+                // The line moves once per service (a timed step), not with every scroll frame
+                const fill = entered ? (nextIndex + 1) / stepCount : 0;
                 stageLineRef.current.style.transform = `scaleX(${fill.toFixed(4)})`;
             }
             const item = stageItemRefs.current[nextIndex];
@@ -1210,7 +1240,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                                 className="absolute inset-0 origin-left bg-gray-900"
                                                 style={{
                                                     transform: 'scaleX(0)',
-                                                    transition: `transform 260ms ${STAGE_EASE}`,
+                                                    transition: `transform ${isRunway ? 560 : 260}ms ${STAGE_EASE}`,
                                                 }}
                                                 aria-hidden="true"
                                             />
