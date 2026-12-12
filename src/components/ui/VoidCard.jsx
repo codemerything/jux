@@ -5,11 +5,6 @@ export default function VoidCard({
     id,
     title, 
     subtitle, 
-    statusText = "System Live",
-    statusColor = "red",
-    tag1,
-    tag2,
-    tag3,
     footerTitle,
     footerDesc,
     isVisible = true,
@@ -31,25 +26,12 @@ export default function VoidCard({
             <div className="glass-card" ref={cardRef}>
                 {/* Content Header */}
                 <div className="card-header">
-                    <div className="status-indicator">
-                        <div className={`status-light ${statusColor === 'amber' ? 'amber-light' : statusColor === 'cyan' ? 'cyan-light' : statusColor === 'violet' ? 'violet-light' : ''}`}></div>
-                        <span className={`status-text dot-matrix ${statusColor === 'amber' ? 'text-amber' : statusColor === 'cyan' ? 'text-cyan' : statusColor === 'violet' ? 'text-violet' : ''}`}>
-                            {statusText}
-                        </span>
-                    </div>
                     <h1 className="card-title dot-matrix">{title}</h1>
                     <p className="card-subtitle">{subtitle}</p>
                 </div>
 
                 {/* Main Visual/SVG Payload */}
                 {children}
-
-                {/* Footer Tags */}
-                <div className="tags-container">
-                    {tag1 && <span className="tag dot-matrix">{tag1}</span>}
-                    {tag2 && <span className="tag dot-matrix">{tag2}</span>}
-                    {tag3 && <span className="tag dot-matrix">{tag3}</span>}
-                </div>
 
                 <div className="card-footer">
                     <h3 className="footer-title">{footerTitle}</h3>

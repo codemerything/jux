@@ -334,7 +334,7 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  margin-bottom: 1.25rem;
+  margin-bottom: 2rem;
   transform: translateZ(40px);
   box-shadow: 0 10px 30px -10px rgba(0,0,0,0.8);
 }
