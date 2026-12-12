@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Jux phone: web look sandbox</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <link rel="icon" href="data:," />
+  <script type="module" crossorigin src="/lab/phone/assets/index-BAB7sRFi.js"></script>
+  <link rel="stylesheet" crossorigin href="/lab/phone/assets/index-D-2WWL37.css">
+</head>
+<body>
+  <div id="stage" aria-label="Jux phone, drag to turn"></div>
+  <nav id="modes" aria-label="Version">
+    <button data-mode="3d" aria-pressed="true">Live 3D</button>
+    <button data-mode="seq">Image sequence</button>
+  </nav>
+  <label id="screenpick">Put your own picture or video on the screen <input id="screenfile" type="file" accept="image/*,video/*" /></label>
+  <nav id="views" aria-label="Views">
+    <button data-step="-1" aria-label="Previous position">&#8249;</button>
+    <button data-view="hero" aria-pressed="true">Back</button>
+    <button data-view="right">Other side</button>
+    <button data-view="front">Front</button>
+    <button data-view="profile">Profile</button>
+    <button data-step="1" aria-label="Next position">&#8250;</button>
+  </nav>
+  <p id="status" role="status">Loading the phone…</p>
+  <p id="meter" aria-hidden="true"></p>
+</body>
+</html>
