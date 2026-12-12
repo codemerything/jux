@@ -7,6 +7,7 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
     const videoRefs = useRef([]);
     const screenMaterialsRef = useRef([]);
     const targetOpacitiesRef = useRef([1, 0, 0, 0]);
+    const stepTurnRef = useRef({ service: null, startedAt: -Infinity, direction: 1 });
     // Latest props + on-screen state, readable from the render loop without re-running the scene effect
     const playbackStateRef = useRef({ activeService, suspendPlayback, isVisible: false });
     const syncVideosRef = useRef(() => {});
@@ -33,6 +34,14 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
         for (let i = 0; i < targetOpacitiesRef.current.length; i++) {
             targetOpacitiesRef.current[i] = (i === activeIndex) ? 1 : 0;
         }
+
+        // Phones: a short turn of the handset on each service change (read by the render loop)
+        const previous = stepTurnRef.current.service;
+        if (previous !== null && previous !== activeService) {
+            stepTurnRef.current.startedAt = performance.now();
+            stepTurnRef.current.direction = activeService > previous ? 1 : -1;
+        }
+        stepTurnRef.current.service = activeService;
     }, [activeService]);
 
     useEffect(() => {
@@ -710,7 +719,18 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
             // Ping-pong rotation on mobile to keep the front face visible (~70 degree sweep)
             if (window.innerWidth <= 768) {
                 controls.autoRotate = false; 
-                phoneGroup.rotation.y = Math.sin(timeSec * 0.4) * 0.5; // Slower smooth wiggle
+                // Step turn: swings out fast, eases back over ~0.9s, added on top of the idle wiggle
+                const turn = stepTurnRef.current;
+                const turnT = (performance.now() - turn.startedAt) / 900;
+                let stepTurn = 0;
+                if (turnT >= 0 && turnT < 1) {
+                    const out = Math.min(1, turnT / 0.22);
+                    const back = Math.max(0, (turnT - 0.22) / 0.78);
+                    const outEase = 1 - Math.pow(1 - out, 3);
+                    const backEase = back * back * (3 - 2 * back);
+                    stepTurn = turn.direction * 0.3 * outEase * (1 - backEase);
+                }
+                phoneGroup.rotation.y = Math.sin(timeSec * 0.4) * 0.5 + stepTurn; // Slower smooth wiggle
             } else {
                 controls.autoRotate = true; 
                 phoneGroup.rotation.y = 0; // Lock to origin on desktop

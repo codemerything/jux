@@ -85,6 +85,53 @@ const getViewportHeight = () => {
     return window.innerHeight || document.documentElement.clientHeight || 0;
 };
 
+// --- Phone "stage" (below md) ---
+// The header, the service text and the 3D phone stay pinned while the page scrolls through an empty
+// runway underneath. Scroll position only picks which service is showing; the text change itself runs
+// on its own clock, so there is never a half-scrolled state on screen. No wheel or touch event is
+// cancelled anywhere: the page always scrolls natively.
+// Tuning from the URL while testing on a real phone: ?stagestep=90 (runway per service, in svh),
+// ?stagesettle=0 (turn off the at-rest re-centre).
+const readStageParam = (name) => {
+    if (typeof window === 'undefined') return null;
+    try {
+        return new URLSearchParams(window.location.search).get(name);
+    } catch {
+        return null;
+    }
+};
+
+const STAGE_STEP_SVH = (() => {
+    const value = Number.parseFloat(readStageParam('stagestep'));
+    return Number.isFinite(value) && value >= 40 && value <= 160 ? value : 72;
+})();
+const STAGE_SETTLE_ENABLED = readStageParam('stagesettle') !== '0';
+const STAGE_HYSTERESIS = 0.04;
+const STAGE_TITLE_OFFSET_PX = 44;
+const STAGE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+const getStageTextStyle = (state, { delay = 0, distance = 30 } = {}) => {
+    if (state === 'active') {
+        return {
+            opacity: 1,
+            transform: 'translate3d(0, 0, 0)',
+            transition: `opacity 420ms ${STAGE_EASE} ${delay}ms, transform 560ms ${STAGE_EASE} ${delay}ms`,
+        };
+    }
+
+    return {
+        opacity: 0,
+        transform: `translate3d(0, ${state === 'past' ? -distance : distance}px, 0)`,
+        transition: 'opacity 170ms ease-out, transform 240ms cubic-bezier(0.4, 0, 1, 1)',
+    };
+};
+
+// Inner layer of the stage text: follows the finger through --stage-drift (-0.5 to 0.5 across a step)
+const getStageDriftStyle = (rangePx) => ({
+    transform: `translate3d(0, calc(var(--stage-drift, 0) * ${rangePx}px), 0)`,
+    transition: 'transform 180ms ease-out',
+});
+
 /**
  * Custom smooth scroll that uses requestAnimationFrame instead of
  * the browser's native smooth scrolling. This avoids the Chrome mobile
@@ -297,6 +344,13 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     const [shouldLoadPhoneMedia, setShouldLoadPhoneMedia] = useState(false);
     const [previewBounds, setPreviewBounds] = useState(null);
     const phoneSlot = usePhoneSlot();
+    const isStage = phoneSlot === 'mobile';
+    const [stageEntered, setStageEntered] = useState(false);
+    const stageRunwayRef = useRef(null);
+    const stageLineRef = useRef(null);
+    const stageItemRefs = useRef([]);
+    const activeServiceRef = useRef(activeService);
+    activeServiceRef.current = activeService;
     const cardsRef = useRef([]);
     const sectionRef = useRef(null);
     const headerRef = useRef(null);
@@ -598,7 +652,162 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
         };
     }, [isPreviewOpen]);
 
+    // Phone stage: scroll position picks the service; nothing here cancels or blocks scrolling.
     useEffect(() => {
+        if (!isStage || typeof window === 'undefined') {
+            return undefined;
+        }
+
+        const stepCount = phoneServices.length;
+        let frameId = null;
+        let settleTimeoutId = null;
+        let settleFrameId = null;
+        let isTouching = false;
+
+        const measure = () => {
+            const section = sectionRef.current;
+            const runway = stageRunwayRef.current;
+            if (!section || !runway) return null;
+
+            const runwayPx = runway.offsetHeight;
+            if (runwayPx <= 0) return null;
+
+            const sectionTop = section.getBoundingClientRect().top;
+            return { sectionTop, runwayPx, stepPx: runwayPx / stepCount };
+        };
+
+        const sync = () => {
+            frameId = null;
+            const metrics = measure();
+            if (!metrics) return;
+
+            const viewportHeight = getViewportHeight();
+            setStageEntered((current) => {
+                if (metrics.sectionTop < viewportHeight * 0.55) return true;
+                if (metrics.sectionTop > viewportHeight * 0.9) return false;
+                return current;
+            });
+
+            const raw = -metrics.sectionTop / metrics.stepPx;
+            const index = Math.min(stepCount - 1, Math.max(0, activeServiceRef.current - 1));
+            let nextIndex = index;
+
+            if (raw >= index + 1 + STAGE_HYSTERESIS) {
+                nextIndex = Math.min(stepCount - 1, Math.floor(raw));
+            } else if (raw < index - STAGE_HYSTERESIS) {
+                nextIndex = Math.max(0, Math.floor(raw));
+            }
+
+            if (nextIndex !== index) {
+                activeServiceRef.current = nextIndex + 1;
+                setActiveService(nextIndex + 1);
+            }
+
+            // Finger-linked feedback, written straight to the DOM (no React render per scroll frame):
+            // the progress line tracks the scroll and reads exactly 1/4, 2/4... at each step's centre,
+            // and the showing text drifts a few pixels with the finger.
+            const entered = metrics.sectionTop < viewportHeight * 0.55;
+            if (stageLineRef.current) {
+                const fill = entered ? clamp((clamp(raw, 0, stepCount) + 0.5) / stepCount) : 0;
+                stageLineRef.current.style.transform = `scaleX(${fill.toFixed(4)})`;
+            }
+            const item = stageItemRefs.current[nextIndex];
+            if (item) {
+                item.style.setProperty('--stage-drift', (clamp(raw - nextIndex) - 0.5).toFixed(3));
+            }
+        };
+
+        // Once scrolling has fully stopped, re-centre the scroll position inside the current step.
+        // Everything on screen is pinned at that point, so nothing visibly moves; it only makes the
+        // next swipe need the same travel in either direction.
+        const settle = () => {
+            settleTimeoutId = null;
+            if (!STAGE_SETTLE_ENABLED || isTouching || isPreviewOpen) return;
+
+            if (sectionSnapStateRef.current.isProgrammaticScroll) {
+                settleTimeoutId = window.setTimeout(settle, 300);
+                return;
+            }
+
+            const metrics = measure();
+            if (!metrics) return;
+
+            const progressPx = -metrics.sectionTop;
+            if (progressPx < -1 || progressPx > metrics.runwayPx - 2) return;
+
+            // Centre on the service that is showing, not on raw position, so a rest never flips the text
+            const index = Math.min(stepCount - 1, Math.max(0, activeServiceRef.current - 1));
+            const delta = (index + 0.5) * metrics.stepPx - progressPx;
+            if (Math.abs(delta) < 2) return;
+
+            const startY = window.scrollY;
+            const startTime = performance.now();
+            const duration = 380;
+            const step = (now) => {
+                const t = Math.min(1, (now - startTime) / duration);
+                const eased = 1 - Math.pow(1 - t, 3);
+                window.scrollTo({ top: Math.round(startY + delta * eased), behavior: 'instant' });
+                settleFrameId = t < 1 ? window.requestAnimationFrame(step) : null;
+            };
+            settleFrameId = window.requestAnimationFrame(step);
+        };
+
+        const cancelSettle = () => {
+            if (settleTimeoutId !== null) {
+                window.clearTimeout(settleTimeoutId);
+                settleTimeoutId = null;
+            }
+            if (settleFrameId !== null) {
+                window.cancelAnimationFrame(settleFrameId);
+                settleFrameId = null;
+            }
+        };
+
+        const scheduleSettle = () => {
+            if (settleFrameId !== null) return; // our own settle scroll is running
+            if (settleTimeoutId !== null) window.clearTimeout(settleTimeoutId);
+            settleTimeoutId = window.setTimeout(settle, 260);
+        };
+
+        const handleScroll = () => {
+            if (frameId === null) frameId = window.requestAnimationFrame(sync);
+            scheduleSettle();
+        };
+
+        const handleTouchStart = () => {
+            isTouching = true;
+            cancelSettle(); // the finger always wins
+        };
+
+        const handleTouchEnd = () => {
+            isTouching = false;
+            scheduleSettle();
+        };
+
+        sync();
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        window.addEventListener('touchstart', handleTouchStart, { passive: true });
+        window.addEventListener('touchend', handleTouchEnd, { passive: true });
+        window.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+        window.addEventListener('wheel', cancelSettle, { passive: true });
+        const unsubscribeViewportChanges = subscribeViewportChanges(handleScroll);
+
+        return () => {
+            window.removeEventListener('scroll', handleScroll);
+            window.removeEventListener('wheel', cancelSettle);
+            window.removeEventListener('touchstart', handleTouchStart);
+            window.removeEventListener('touchend', handleTouchEnd);
+            window.removeEventListener('touchcancel', handleTouchEnd);
+            unsubscribeViewportChanges();
+
+            if (frameId !== null) window.cancelAnimationFrame(frameId);
+            cancelSettle();
+        };
+    }, [isStage, isPreviewOpen]);
+
+    useEffect(() => {
+        if (isStage) return undefined;
+
         const cards = cardsRef.current.filter(Boolean);
         if (!cards.length) return;
 
@@ -663,7 +872,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             window.removeEventListener('scroll', checkActiveCard);
             unsubscribeViewportChanges();
         };
-    }, []);
+    }, [isStage]);
 
     useEffect(() => () => {
         if (sectionSnapTimeoutRef.current !== null) {
@@ -734,7 +943,45 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                         </div>
 
                         <div className="relative z-0 flex flex-col lg:pr-[40px]">
-                            <div ref={headerRef} className="sticky top-0 z-30 -mt-24 bg-[#ffffff] pt-24">
+                            {/* On phones the header sits inside a full-screen pinned wrapper (the stage), so it
+                                releases at the same moment as the 3D phone at the end of the section. */}
+                            <div
+                                className={isStage ? 'sticky top-0 z-30 -mt-24' : 'contents'}
+                                style={isStage ? { height: 'calc(100svh + 4px)' } : undefined}
+                            >
+                            <div
+                                ref={headerRef}
+                                className={isStage ? 'relative bg-[#ffffff] pt-24' : 'sticky top-0 z-30 -mt-24 bg-[#ffffff] pt-24'}
+                            >
+                                {isStage && (
+                                    <div
+                                        className="absolute bottom-[17px] right-0 flex items-baseline gap-[0.35em] text-[12px] font-medium leading-[1.2] tracking-[0.08em] text-gray-400"
+                                        style={{
+                                            fontVariantNumeric: 'tabular-nums',
+                                            opacity: stageEntered ? 1 : 0,
+                                            transition: `opacity 400ms ${STAGE_EASE} 160ms`,
+                                        }}
+                                        aria-hidden="true"
+                                    >
+                                        <span className="block h-[1.2em] overflow-hidden text-gray-900">
+                                            <span
+                                                className="block"
+                                                style={{
+                                                    transform: `translate3d(0, ${-(activeService - 1) * 1.2}em, 0)`,
+                                                    transition: `transform 560ms ${STAGE_EASE}`,
+                                                }}
+                                            >
+                                                {phoneServices.map((service) => (
+                                                    <span key={service.id} className="block h-[1.2em]">
+                                                        {String(service.id).padStart(2, '0')}
+                                                    </span>
+                                                ))}
+                                            </span>
+                                        </span>
+                                        <span>/</span>
+                                        <span>{String(phoneServices.length).padStart(2, '0')}</span>
+                                    </div>
+                                )}
                                 <h2
                                     id="services-heading"
                                     className="mb-4 font-medium leading-[1.06] tracking-[-0.04em] text-gray-900"
@@ -763,7 +1010,19 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                             opacity: typeof window === 'undefined' || window.innerWidth >= 768 ? 1 : 0,
                                             background: 'linear-gradient(90deg, rgba(156,163,175,0.9) 0%, rgba(156,163,175,0.5) 45%, rgba(156,163,175,0.15) 75%, rgba(156,163,175,0) 100%)',
                                         }}
-                                    />
+                                    >
+                                        {isStage && (
+                                            <div
+                                                ref={stageLineRef}
+                                                className="absolute inset-0 origin-left bg-gray-900"
+                                                style={{
+                                                    transform: 'scaleX(0)',
+                                                    transition: `transform 260ms ${STAGE_EASE}`,
+                                                }}
+                                                aria-hidden="true"
+                                            />
+                                        )}
+                                    </div>
                                     <div
                                         className="pointer-events-none absolute inset-x-0 top-full h-10"
                                         aria-hidden="true"
@@ -772,8 +1031,57 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                         }}
                                     />
                                 </div>
+                                {isStage && (
+                                    <div className="absolute inset-x-0 top-full select-none">
+                                        {phoneServices.map((service, index) => {
+                                            const activeIndex = activeService - 1;
+                                            const state = !stageEntered || index > activeIndex
+                                                ? 'upcoming'
+                                                : index < activeIndex ? 'past' : 'active';
+
+                                            return (
+                                                <div
+                                                    key={service.id}
+                                                    ref={(el) => (stageItemRefs.current[index] = el)}
+                                                    className="absolute inset-x-0"
+                                                    style={{ top: STAGE_TITLE_OFFSET_PX }}
+                                                >
+                                                    <h3
+                                                        className="mb-4 font-normal leading-[1.12] tracking-[-0.02em] text-gray-900"
+                                                        style={{ ...getStageTextStyle(state, { delay: 70, distance: 30 }), fontSize: 'var(--text-h5)' }}
+                                                    >
+                                                        <span className="block" style={getStageDriftStyle(-18)}>{service.title}</span>
+                                                    </h3>
+                                                    <p
+                                                        className="max-w-[500px] leading-[1.8] text-gray-500"
+                                                        style={{ ...getStageTextStyle(state, { delay: 150, distance: 24 }), fontSize: 'var(--text-sm)' }}
+                                                    >
+                                                        <span className="block" style={getStageDriftStyle(-30)}>{service.description}</span>
+                                                    </p>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
+                            </div>
                             </div>
 
+                            {isStage && (
+                                <div ref={stageRunwayRef} aria-hidden="true">
+                                    {phoneServices.map((service) => (
+                                        <div
+                                            key={service.id}
+                                            id={service.anchorId}
+                                            style={{
+                                                height: `${STAGE_STEP_SVH}svh`,
+                                                scrollMarginTop: `calc(100svh + 4px - ${STAGE_STEP_SVH / 2}svh)`,
+                                            }}
+                                        />
+                                    ))}
+                                </div>
+                            )}
+
+                            {!isStage && (
                             <div className="services-content">
                                 <div className="flex flex-col gap-[45svh] md:gap-[20vh] pb-64">
                                     {phoneServices.map((service, index) => (
@@ -797,6 +1105,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                     />
                                 </div>
                             </div>
+                            )}
                         </div>
                     </div>
                 </div>
