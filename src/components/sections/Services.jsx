@@ -106,6 +106,18 @@ const STAGE_STEP_SVH = (() => {
     return Number.isFinite(value) && value >= 40 && value <= 160 ? value : 72;
 })();
 const STAGE_SETTLE_ENABLED = readStageParam('stagesettle') !== '0';
+// Second mode, ?stage=pager: the service text is its own small scroller under the header with native
+// CSS scroll snapping, so the browser itself pages one service per swipe (no script moves the text).
+// ?stagepage=45 sets the page height in svh, ?stagealign=0 stops the stage lining itself up with the screen.
+const STAGE_MODE = readStageParam('stage') === 'pager' ? 'pager' : 'runway';
+const STAGE_PAGE_SVH = (() => {
+    const value = Number.parseFloat(readStageParam('stagepage'));
+    return Number.isFinite(value) && value >= 30 && value <= 100 ? value : 40;
+})();
+const STAGE_PAGE_HEIGHT = `max(${STAGE_PAGE_SVH}svh, 240px)`;
+const STAGE_ALIGN_ENABLED = readStageParam('stagealign') !== '0';
+const STAGE_DEBUG = readStageParam('stagedebug') !== null;
+const STAGE_HEADER_PX = 155; // phone header block: 96 padding + two 20px lines + 16 gap + rule
 const STAGE_HYSTERESIS = 0.04;
 const STAGE_TITLE_OFFSET_PX = 44;
 const STAGE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
@@ -345,6 +357,9 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     const [previewBounds, setPreviewBounds] = useState(null);
     const phoneSlot = usePhoneSlot();
     const isStage = phoneSlot === 'mobile';
+    const isPager = isStage && STAGE_MODE === 'pager';
+    const isRunway = isStage && !isPager;
+    const stagePagerRef = useRef(null);
     const [stageEntered, setStageEntered] = useState(false);
     const stageRunwayRef = useRef(null);
     const stageLineRef = useRef(null);
@@ -654,7 +669,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
 
     // Phone stage: scroll position picks the service; nothing here cancels or blocks scrolling.
     useEffect(() => {
-        if (!isStage || typeof window === 'undefined') {
+        if (!isRunway || typeof window === 'undefined') {
             return undefined;
         }
 
@@ -803,7 +818,180 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             if (frameId !== null) window.cancelAnimationFrame(frameId);
             cancelSettle();
         };
-    }, [isStage, isPreviewOpen]);
+    }, [isRunway, isPreviewOpen]);
+
+    // Pager mode: the browser's own scroll snapping pages the text; this only reads the position
+    // (counter, progress line, 3D phone) and lines the stage up with the screen when it is used.
+    useEffect(() => {
+        if (!isPager || typeof window === 'undefined') {
+            return undefined;
+        }
+
+        const scroller = stagePagerRef.current;
+        if (!scroller) return undefined;
+
+        const stepCount = phoneServices.length;
+        let frameId = null;
+        let alignFrameId = null;
+        let restTimeoutId = null;
+        let lastWindowY = window.scrollY;
+        let direction = 1;
+
+        const sync = () => {
+            frameId = null;
+            const section = sectionRef.current;
+            if (!section) return;
+
+            const sectionTop = section.getBoundingClientRect().top;
+            const viewportHeight = getViewportHeight();
+            const entered = sectionTop < viewportHeight * 0.55;
+            setStageEntered((current) => {
+                if (entered) return true;
+                if (sectionTop > viewportHeight * 0.9) return false;
+                return current;
+            });
+
+            const pagePx = scroller.firstElementChild?.offsetHeight || 1;
+            const raw = scroller.scrollTop / pagePx;
+            const index = Math.min(stepCount - 1, Math.max(0, Math.round(raw)));
+            if (index + 1 !== activeServiceRef.current) {
+                activeServiceRef.current = index + 1;
+                setActiveService(index + 1);
+            }
+
+            if (stageLineRef.current) {
+                const fill = entered ? clamp((raw + 1) / stepCount) : 0;
+                stageLineRef.current.style.transform = `scaleX(${fill.toFixed(4)})`;
+            }
+        };
+
+        const requestSync = () => {
+            if (frameId === null) frameId = window.requestAnimationFrame(sync);
+        };
+
+        const cancelAlign = () => {
+            if (alignFrameId !== null) {
+                window.cancelAnimationFrame(alignFrameId);
+                alignFrameId = null;
+            }
+        };
+
+        // Bring the section's top to the top of the screen (page scroll only, never the text scroller)
+        const alignSection = () => {
+            const section = sectionRef.current;
+            if (!STAGE_ALIGN_ENABLED || !section || alignFrameId !== null || isPreviewOpen) return;
+
+            const delta = section.getBoundingClientRect().top;
+            if (Math.abs(delta) < 3 || Math.abs(delta) > getViewportHeight() * 0.6) return;
+
+            lockSectionSnap(520);
+            const startY = window.scrollY;
+            const startTime = performance.now();
+            const step = (now) => {
+                const t = Math.min(1, (now - startTime) / 360);
+                const eased = 1 - Math.pow(1 - t, 3);
+                window.scrollTo({ top: Math.round(startY + delta * eased), behavior: 'instant' });
+                alignFrameId = t < 1 ? window.requestAnimationFrame(step) : null;
+            };
+            alignFrameId = window.requestAnimationFrame(step);
+        };
+
+        const handlePagerScroll = () => {
+            requestSync();
+            alignSection();
+        };
+
+        const handleWindowScroll = () => {
+            const y = window.scrollY;
+            if (Math.abs(y - lastWindowY) > 1) direction = y > lastWindowY ? 1 : -1;
+            lastWindowY = y;
+            requestSync();
+
+            if (restTimeoutId !== null) window.clearTimeout(restTimeoutId);
+            restTimeoutId = window.setTimeout(() => {
+                restTimeoutId = null;
+                const section = sectionRef.current;
+                if (!section || direction > 0 || sectionSnapStateRef.current.isProgrammaticScroll) return;
+
+                // Coming back up from below: if the stage is mostly on screen at rest, line it up
+                const sectionTop = section.getBoundingClientRect().top;
+                if (sectionTop < -3 && sectionTop > -getViewportHeight() * 0.46) alignSection();
+            }, 220);
+        };
+
+        sync();
+        scroller.addEventListener('scroll', handlePagerScroll, { passive: true });
+        window.addEventListener('scroll', handleWindowScroll, { passive: true });
+        window.addEventListener('touchstart', cancelAlign, { passive: true });
+        window.addEventListener('wheel', cancelAlign, { passive: true });
+        const unsubscribeViewportChanges = subscribeViewportChanges(requestSync);
+
+        return () => {
+            scroller.removeEventListener('scroll', handlePagerScroll);
+            window.removeEventListener('scroll', handleWindowScroll);
+            window.removeEventListener('touchstart', cancelAlign);
+            window.removeEventListener('wheel', cancelAlign);
+            unsubscribeViewportChanges();
+
+            if (frameId !== null) window.cancelAnimationFrame(frameId);
+            if (restTimeoutId !== null) window.clearTimeout(restTimeoutId);
+            cancelAlign();
+        };
+    }, [isPager, isPreviewOpen]);
+
+    // ?stagedebug: read-only numbers on screen, for screenshots from a real phone. Changes nothing.
+    useEffect(() => {
+        if (!STAGE_DEBUG || !isStage || typeof window === 'undefined') return undefined;
+
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999;padding:6px 8px;border-radius:8px;'
+            + 'background:rgba(0,0,0,0.78);color:#fff;font:11px/1.35 Menlo,Consolas,monospace;white-space:pre;pointer-events:none';
+        document.body.appendChild(box);
+
+        let frameId = null;
+        let lastY = window.scrollY;
+        let lastT = performance.now();
+        let speed = 0;
+        let peak = 0;
+        let touches = 0;
+        let lastEvent = '-';
+        const onTouchStart = () => { touches += 1; peak = 0; lastEvent = 'touchstart'; };
+        const onTouchEnd = () => { lastEvent = 'touchend'; };
+        window.addEventListener('touchstart', onTouchStart, { passive: true });
+        window.addEventListener('touchend', onTouchEnd, { passive: true });
+
+        const tick = (now) => {
+            frameId = window.requestAnimationFrame(tick);
+            const y = window.scrollY;
+            const dt = now - lastT;
+            if (dt > 0) speed = Math.round(((y - lastY) / dt) * 1000);
+            peak = Math.max(peak, Math.abs(speed));
+            lastY = y;
+            lastT = now;
+
+            const section = sectionRef.current;
+            const pager = stagePagerRef.current;
+            const runway = stageRunwayRef.current;
+            const top = section ? Math.round(section.getBoundingClientRect().top) : 0;
+            const stepPx = runway ? runway.offsetHeight / phoneServices.length : 0;
+            box.textContent = [
+                `mode ${STAGE_MODE}  service ${activeServiceRef.current}/${phoneServices.length}`,
+                `winY ${Math.round(y)}  secTop ${top}`,
+                runway ? `step ${Math.round(stepPx)}px  pos ${(stepPx ? -top / stepPx : 0).toFixed(2)}` : '',
+                pager ? `inner ${Math.round(pager.scrollTop)}  page ${pager.firstElementChild?.offsetHeight ?? 0}px` : '',
+                `speed ${speed}px/s  peak ${peak}`,
+                `inner ${window.innerHeight}  vv ${Math.round(window.visualViewport?.height ?? 0)}  touches ${touches} ${lastEvent}`,
+            ].filter(Boolean).join('\n');
+        };
+        frameId = window.requestAnimationFrame(tick);
+
+        return () => {
+            window.cancelAnimationFrame(frameId);
+            window.removeEventListener('touchstart', onTouchStart);
+            window.removeEventListener('touchend', onTouchEnd);
+            box.remove();
+        };
+    }, [isStage]);
 
     useEffect(() => {
         if (isStage) return undefined;
@@ -946,12 +1134,12 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                             {/* On phones the header sits inside a full-screen pinned wrapper (the stage), so it
                                 releases at the same moment as the 3D phone at the end of the section. */}
                             <div
-                                className={isStage ? 'sticky top-0 z-30 -mt-24' : 'contents'}
+                                className={isPager ? 'relative z-30 -mt-24 flex flex-col' : isStage ? 'sticky top-0 z-30 -mt-24' : 'contents'}
                                 style={isStage ? { height: 'calc(100svh + 4px)' } : undefined}
                             >
                             <div
                                 ref={headerRef}
-                                className={isStage ? 'relative bg-[#ffffff] pt-24' : 'sticky top-0 z-30 -mt-24 bg-[#ffffff] pt-24'}
+                                className={isStage ? 'relative z-10 shrink-0 bg-[#ffffff] pt-24' : 'sticky top-0 z-30 -mt-24 bg-[#ffffff] pt-24'}
                             >
                                 {isStage && (
                                     <div
@@ -1031,7 +1219,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                         }}
                                     />
                                 </div>
-                                {isStage && (
+                                {isRunway && (
                                     <div className="absolute inset-x-0 top-full select-none">
                                         {phoneServices.map((service, index) => {
                                             const activeIndex = activeService - 1;
@@ -1064,9 +1252,51 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                     </div>
                                 )}
                             </div>
+                            {isPager && (
+                                <div
+                                    ref={stagePagerRef}
+                                    className="stage-pager relative min-h-0 flex-1 select-none overflow-y-auto overflow-x-hidden"
+                                    style={{
+                                        scrollSnapType: 'y mandatory',
+                                        scrollbarWidth: 'none',
+                                        opacity: stageEntered ? 1 : 0,
+                                        transition: `opacity 420ms ${STAGE_EASE} 80ms`,
+                                        // Text is only visible in the slot under the header; the next service fades in as it arrives
+                                        WebkitMaskImage: 'linear-gradient(to bottom, #000 0px, #000 170px, transparent 225px)',
+                                        maskImage: 'linear-gradient(to bottom, #000 0px, #000 170px, transparent 225px)',
+                                    }}
+                                >
+                                    {phoneServices.map((service) => (
+                                        <div
+                                            key={service.id}
+                                            style={{
+                                                height: STAGE_PAGE_HEIGHT,
+                                                paddingTop: STAGE_TITLE_OFFSET_PX,
+                                                scrollSnapAlign: 'start',
+                                                scrollSnapStop: 'always',
+                                            }}
+                                        >
+                                            <div id={service.anchorId} style={{ scrollMarginTop: STAGE_HEADER_PX + STAGE_TITLE_OFFSET_PX }} />
+                                            <h3
+                                                className="mb-4 font-normal leading-[1.12] tracking-[-0.02em] text-gray-900"
+                                                style={{ fontSize: 'var(--text-h5)' }}
+                                            >
+                                                {service.title}
+                                            </h3>
+                                            <p
+                                                className="max-w-[500px] leading-[1.8] text-gray-500"
+                                                style={{ fontSize: 'var(--text-sm)' }}
+                                            >
+                                                {service.description}
+                                            </p>
+                                        </div>
+                                    ))}
+                                    <div aria-hidden="true" style={{ height: `calc(100% - ${STAGE_PAGE_HEIGHT})` }} />
+                                </div>
+                            )}
                             </div>
 
-                            {isStage && (
+                            {isRunway && (
                                 <div ref={stageRunwayRef} aria-hidden="true">
                                     {phoneServices.map((service) => (
                                         <div
