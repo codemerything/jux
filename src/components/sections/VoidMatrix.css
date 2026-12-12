@@ -299,6 +299,36 @@
   height: auto;
 }
 
+/* With a screenshot of the work on the back: small mark on top, the shot in the middle */
+.card-pickup-back.has-shot .card-pickup-mark {
+  position: absolute;
+  top: 1.5rem;
+  left: 1.5rem;
+  width: 17%;
+}
+
+.card-pickup-shot {
+  display: none;
+}
+
+.card-pickup-back.has-shot .card-pickup-shot {
+  display: block;
+  width: 100%;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  border: 1px solid var(--outline);
+  background: #0a0a0a;
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8);
+}
+
+.card-pickup-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
 .card-pickup-label {
   position: absolute;
   bottom: 1.5rem;

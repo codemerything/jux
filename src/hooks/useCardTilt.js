@@ -37,8 +37,19 @@ function attachPickupCard(wrapper, card) {
         const back = document.createElement('div');
         back.className = 'glass-card card-pickup-face card-pickup-back';
         const title = (card.querySelector('.card-title')?.innerText ?? '').replace(/\s+/g, ' ').trim();
-        back.innerHTML = `<div class="card-pickup-mark">${JUX_MARK}</div><div class="card-pickup-label dot-matrix"></div>`;
+        const backSrc = wrapper.dataset.backSrc;
+        back.innerHTML = `<div class="card-pickup-mark">${JUX_MARK}</div><div class="card-pickup-shot"></div><div class="card-pickup-label dot-matrix"></div>`;
         back.querySelector('.card-pickup-label').textContent = title;
+        if (backSrc) {
+            // The work the laptop shows for this card on desktop
+            const shot = new Image();
+            shot.alt = '';
+            shot.decoding = 'async';
+            shot.draggable = false;
+            shot.src = backSrc;
+            back.querySelector('.card-pickup-shot').appendChild(shot);
+            back.classList.add('has-shot');
+        }
 
         const close = document.createElement('button');
         close.type = 'button';

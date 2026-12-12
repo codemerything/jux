@@ -17,6 +17,14 @@ const laptopWideSlides = Object.fromEntries(
     })
 );
 
+// Phone-size copies of the laptop slides, shown on the back of a picked-up card (the laptop itself
+// is hidden on phones). Card 3's laptop slide is a live shader on desktop; its back uses the still.
+const cardBacks = Object.fromEntries(
+    Object.entries(
+        import.meta.glob('../../../heroImages/cardbacks/*.webp', { eager: true, import: 'default' })
+    ).map(([path, src]) => [path.split('/').pop().replace(/\.[^.]+$/, ''), src])
+);
+
 export default function VoidMatrixSection() {
     const [activeService, setActiveService] = useState(0);
     const cardRefs = useRef([]);
@@ -134,6 +142,7 @@ export default function VoidMatrixSection() {
                     <div ref={(el) => (cardRefs.current[0] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-1"
+                            backImage={cardBacks.back1}
                             title="Digital Infrastructure"
                             subtitle="CMS, assets, and deployment move through one stable operating layer."
                             statusText="System Live"
@@ -190,6 +199,7 @@ export default function VoidMatrixSection() {
                     <div ref={(el) => (cardRefs.current[1] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-2"
+                            backImage={cardBacks.back2}
                             title={<>Creative<br/>Direction</>}
                             subtitle="Reference drift gets tightened into a clear visual direction and execution track."
                             statusText="Strategic Orbit"
@@ -238,6 +248,7 @@ export default function VoidMatrixSection() {
                     <div ref={(el) => (cardRefs.current[2] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-3"
+                            backImage={cardBacks.back3}
                             title={<>Interactive<br/>Experiences</>}
                             subtitle="Interfaces that answer product questions before the customer needs support."
                             statusText="Live Render"
@@ -275,6 +286,7 @@ export default function VoidMatrixSection() {
                     <div ref={(el) => (cardRefs.current[3] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-4"
+                            backImage={cardBacks.back4}
                             title={<>Brand Visual<br/>Systems</>}
                             subtitle="A modular brand language that holds together across launches, decks, and campaigns."
                             statusText="System Sync"

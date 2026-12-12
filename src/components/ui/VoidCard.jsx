@@ -5,6 +5,7 @@ export default function VoidCard({
     id,
     title, 
     subtitle, 
+    backImage,
     footerTitle,
     footerDesc,
     isVisible = true,
@@ -17,6 +18,7 @@ export default function VoidCard({
             className={`card-wrapper ${isActive ? 'is-active' : ''}`} 
             ref={wrapperRef}
             id={id}
+            data-back-src={backImage}
             style={{ 
                 opacity: isVisible ? 1 : 0, 
                 transform: isVisible ? 'translateY(0)' : 'translateY(20px)',
