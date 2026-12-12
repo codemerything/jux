@@ -73,8 +73,9 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
         container.appendChild(renderer.domElement);
 
         // --- 2. Procedural Studio Environment Map ---
+        // Shader error logs are a dev aid; reading them back blocks the page while the GPU links
+        renderer.debug.checkShaderErrors = import.meta.env.DEV;
         const pmremGenerator = new THREE.PMREMGenerator(renderer);
-        pmremGenerator.compileEquirectangularShader();
         
         const envScene = new THREE.Scene();
         // Removed 0xfbfbfb flood to fix washed out colors
@@ -114,8 +115,8 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
         panel3.lookAt(0,0,0);
         envScene.add(panel3);
         
-        const renderTarget = pmremGenerator.fromScene(envScene);
-        scene.environment = renderTarget.texture;
+        // The environment map is baked in its own task (see whenCompiled below), still before the first frame
+        let renderTarget = null;
 
         // Restore blind photometric match to the prototype lighting ratios
         const fillLight = new THREE.DirectionalLight(0xffffff, 1.2);
@@ -677,9 +678,19 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
 
         // Compile the shaders without freezing the page: compileAsync lets the GPU link them in the
         // background (KHR_parallel_shader_compile) instead of blocking on the first rendered frame.
-        const whenCompiled = typeof renderer.compileAsync === 'function'
-            ? renderer.compileAsync(scene, camera).catch(() => {})
-            : Promise.resolve();
+        // The setup is split into separate tasks so taps and scrolls can get in between the steps.
+        const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+        const whenCompiled = nextTask()
+            .then(() => {
+                if (isDisposed) return undefined;
+                renderTarget = pmremGenerator.fromScene(envScene);
+                scene.environment = renderTarget.texture;
+                return nextTask();
+            })
+            .then(() => {
+                if (isDisposed || typeof renderer.compileAsync !== 'function') return undefined;
+                return renderer.compileAsync(scene, camera).catch(() => {});
+            });
 
         whenCompiled.then(() => {
             if (isDisposed) return;
@@ -781,7 +792,7 @@ export default function WebGLPhone({ activeService, screenStyles, suspendPlaybac
                     (Array.isArray(object.material) ? object.material : [object.material]).forEach(disposeMaterial);
                 });
             });
-            renderTarget.dispose();
+            renderTarget?.dispose();
             pmremGenerator.dispose();
             renderer.dispose();
             if (container && renderer.domElement && container.contains(renderer.domElement)) {
