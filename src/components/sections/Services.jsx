@@ -109,11 +109,11 @@ const STAGE_SETTLE_ENABLED = readStageParam('stagesettle') !== '0';
 // Second mode, ?stage=pager: the service text is its own small scroller under the header with native
 // CSS scroll snapping, so the browser itself pages one service per swipe (no script moves the text).
 // ?stagepage=45 sets the page height in svh, ?stagealign=0 stops the stage lining itself up with the screen.
-// While it is being judged on real phones the stage is OFF unless the URL asks for it
-// (?stage=runway or ?stage=pager), so the page is unchanged for everyone else.
+// The runway stage is the default on phones (Sam picked it on a real iPhone, 2026-12-11).
+// ?stage=pager shows the other mode and ?stage=off the old card list, for comparison.
 const STAGE_MODE = (() => {
     const value = readStageParam('stage');
-    return value === 'pager' || value === 'runway' ? value : 'off';
+    return value === 'pager' || value === 'off' ? value : 'runway';
 })();
 const STAGE_PAGE_SVH = (() => {
     const value = Number.parseFloat(readStageParam('stagepage'));
