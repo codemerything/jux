@@ -349,9 +349,9 @@ export default function VoidMatrixSection() {
                                             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                                         >
                                             {activeService === 0 && laptopWideSlides.wideslide1 ? (
-                                                <img src={laptopWideSlides.wideslide1} alt="" className="h-auto w-full self-start" />
+                                                <img src={isLaptopVisible ? laptopWideSlides.wideslide1 : undefined} alt="" className="h-auto w-full self-start" />
                                             ) : activeService === 1 && laptopWideSlides.wideslide2 ? (
-                                                <img src={laptopWideSlides.wideslide2} alt="" className="h-full w-auto max-w-none" />
+                                                <img src={isLaptopVisible ? laptopWideSlides.wideslide2 : undefined} alt="" className="h-full w-auto max-w-none" />
                                             ) : activeService === 2 ? (
                                                 <div className="relative h-full w-full overflow-hidden bg-[#002440]">
                                                     {isLaptopVisible && <UnicornScene
@@ -367,7 +367,7 @@ export default function VoidMatrixSection() {
                                                     />}
                                                 </div>
                                             ) : activeService === 3 && laptopWideSlides.wideslide4 ? (
-                                                <img src={laptopWideSlides.wideslide4} alt="" className="h-auto w-full self-start" />
+                                                <img src={isLaptopVisible ? laptopWideSlides.wideslide4 : undefined} alt="" className="h-auto w-full self-start" />
                                             ) : (
                                                 <div className="p-8 text-center transition-all duration-500">
                                                     <div className="laptop-glow"></div>

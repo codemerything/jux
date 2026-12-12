@@ -44,6 +44,26 @@ const marqueeCardSet = MARQUEE_CARD_ORDER
     .filter(Boolean)
     .map(card => card.src);
 
+// On phones the cards are 150px wide, so they use the smaller phone files that already exist for the lightbox.
+// A file in heroImages/mobile-cards wins: '1' has one because its lightbox phone file is a square crop,
+// which would frame the card differently.
+const mobileCardOverrides = new Map(
+    Object.entries(
+        import.meta.glob('../../../heroImages/mobile-cards/*.webp', {
+            eager: true,
+            import: 'default',
+        })
+    ).map(([path, src]) => [
+        path.split('/').pop()?.replace(/\.webp$/, '') ?? path,
+        src,
+    ])
+);
+const mobileMarqueeCardSources = new Map(
+    ringCards
+        .map(card => [card.src, mobileCardOverrides.get(card.fileName) ?? mobileLightboxCardSources.get(card.fileName)])
+        .filter(([, mobileSrc]) => Boolean(mobileSrc))
+);
+
 const lightboxCardSet = ringCards.map(card => ({
     src: card.src,
     mobileSrc: mobileLightboxCardSources.get(card.fileName) ?? card.src,
@@ -556,7 +576,7 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
                         <OrbitCard
                             key={src}
                             ref={(el) => (cardRefs.current[index] = el)}
-                            src={src}
+                            src={isTouchCarousel ? (mobileMarqueeCardSources.get(src) ?? src) : src}
                             config={config}
                             isDragging={isOrbitDragging}
                         />
