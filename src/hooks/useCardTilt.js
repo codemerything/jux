@@ -5,145 +5,216 @@ const HOLO_ENABLED = typeof window !== 'undefined'
 
 const clampNumber = (value, min, max) => Math.min(max, Math.max(min, value));
 
-function attachHoloCard(wrapper, card) {
-    const foil = card.querySelector('.card-foil');
-    // rx/ry: tilt in degrees, k: scale, each with its speed
-    const st = { rx: 0, vrx: 0, ry: 0, vry: 0, k: 1, vk: 0 };
-    let finger = null; // { x, y } in client px while a finger is on the card
-    let scrollTilt = 0; // degrees, from how fast the page is moving
-    let lastScrollY = window.scrollY;
-    let lastScrollAt = performance.now();
-    let visible = false;
-    let frameId = null;
-    let lastFrame = 0;
+const JUX_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 60 216 186" aria-hidden="true"><path fill="currentColor" d="M52.7,197.27c0-4.34-.18-8.85-.18-13.37h21.14c0,3.43,0,7.23.18,11.02.36,7.23,2.35,11.02,5.96,11.02,4.34,0,5.96-3.79,5.96-13.91v-103.88h22.04v104.06c0,25.47-9.4,33.96-27.46,33.96s-27.28-8.49-27.64-28.9Z"/><path fill="currentColor" d="M122.25,197.27v-109.12h22.04v107.85c0,7.23,2.17,11.2,6.32,11.2s6.32-3.97,6.32-11.2v-107.85h22.22v109.12c0,20.41-10.3,28.9-28.54,28.9s-28.36-8.49-28.36-28.9Z"/><path fill="currentColor" d="M186.93,223.65l14.63-72.8-12.11-62.69h23.49l5.24,46.79h.72l5.24-46.79h22.76l-12.83,62.69,15.18,72.8h-23.3l-8.31-57.45h-.72l-7.22,57.45h-22.76Z"/></svg>';
 
-    const spring = (key, speed, to, stiffness, damping, dt) => {
-        st[speed] += (stiffness * (to - st[key]) - damping * st[speed]) * dt;
-        st[key] += st[speed] * dt;
-    };
+// Phones (?cards=holo): tap a card and it is picked up out of the page, the way Bob's card works
+// on the Elima Gate site. A copy of the card spins out over a dimmed page; a finger drags it round
+// on a spring, a flick spins it and it lands on the nearest face (the back carries the Jux mark).
+// Tap off the card, the close button or Escape puts it back. The page itself is never locked:
+// only touches that start on the overlay are kept from scrolling, and the overlay always closes.
+function attachPickupCard(wrapper, card) {
+    let session = null;
 
-    const render = () => {
-        card.style.transform = `rotateX(${st.rx.toFixed(2)}deg) rotateY(${st.ry.toFixed(2)}deg) scale(${st.k.toFixed(4)})`;
-        card.style.setProperty('--glare-x', `${(50 + st.ry * 3.2).toFixed(1)}%`);
-        card.style.setProperty('--glare-y', `${(35 - st.rx * 3.2).toFixed(1)}%`);
+    const open = () => {
+        if (session) return;
+        const rect = card.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
 
-        if (foil) {
-            // The foil band slides across with the tilt and only shows while the card is off its rest pose
-            const amount = clampNumber((Math.abs(st.rx) + Math.abs(st.ry)) / 9, 0, 1);
-            foil.style.opacity = amount.toFixed(3);
-            foil.style.transform = `translate3d(${(st.ry * 3.4).toFixed(2)}%, ${(-st.rx * 4.2).toFixed(2)}%, 0)`;
-        }
-    };
+        const overlay = document.createElement('div');
+        overlay.className = 'card-pickup';
+        const rotor = document.createElement('div');
+        rotor.className = 'card-pickup-rotor';
+        Object.assign(rotor.style, {
+            left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
+        });
 
-    const frame = (now) => {
-        frameId = null;
-        const dt = Math.min(0.032, (now - lastFrame) / 1000 || 0.016);
-        lastFrame = now;
+        const front = card.cloneNode(true);
+        front.classList.add('card-pickup-face');
+        front.style.transform = '';
+        front.style.transition = '';
+        front.style.boxShadow = '';
 
-        // The scroll tip fades out once the page stops moving
-        if (now - lastScrollAt > 60) scrollTilt *= Math.exp(-9 * dt);
+        const back = document.createElement('div');
+        back.className = 'glass-card card-pickup-face card-pickup-back';
+        const title = (card.querySelector('.card-title')?.innerText ?? '').replace(/\s+/g, ' ').trim();
+        back.innerHTML = `<div class="card-pickup-mark">${JUX_MARK}</div><div class="card-pickup-label dot-matrix"></div>`;
+        back.querySelector('.card-pickup-label').textContent = title;
 
-        let targetRx = scrollTilt;
-        let targetRy = 0;
-        if (finger) {
-            const rect = wrapper.getBoundingClientRect();
-            const nx = clampNumber((finger.x - (rect.left + rect.width / 2)) / (rect.width / 2), -1, 1);
-            const ny = clampNumber((finger.y - (rect.top + rect.height / 2)) / (rect.height / 2), -1, 1);
-            targetRy = nx * 11;
-            targetRx += -ny * 7;
-        }
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'card-pickup-close';
+        close.setAttribute('aria-label', 'Put the card back');
+        close.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>';
 
-        const steps = 2; // small steps keep the spring stable on slow frames
-        for (let i = 0; i < steps; i++) {
-            const h = dt / steps;
-            if (finger) {
-                spring('rx', 'vrx', targetRx, 260, 28, h);
-                spring('ry', 'vry', targetRy, 260, 28, h);
-                spring('k', 'vk', 1.018, 200, 22, h);
+        rotor.append(front, back);
+        overlay.append(rotor, close);
+        document.body.appendChild(overlay);
+        card.style.visibility = 'hidden';
+
+        const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const fit = Math.min(1.04, (window.innerWidth - 28) / rect.width, (window.innerHeight - 150) / rect.height);
+        const home = {
+            x: window.innerWidth / 2 - (rect.left + rect.width / 2),
+            y: window.innerHeight / 2 - (rect.top + rect.height / 2),
+        };
+        // ry/rx in radians, k scale, px/py offset in px from the card's place in the page
+        const st = { ry: reduce ? 0 : -2 * Math.PI, vy: 0, rx: 0, vx: 0, k: 1, vk: 0, px: 0, vpx: 0, py: 0, vpy: 0 };
+        let face = 0;
+        let spinning = false;
+        let drag = null;
+        let offPress = null;
+        let closing = false;
+        let closeAt = 0;
+        let last = 0;
+        let frameId = null;
+
+        const spring = (key, speed, to, stiffness, damping, dt) => {
+            st[speed] += (stiffness * (to - st[key]) - damping * st[speed]) * dt;
+            st[key] += st[speed] * dt;
+        };
+
+        const step = (dt) => {
+            const pxToRad = Math.PI / rect.width; // a card's width of drag turns it half round
+            if (drag) {
+                const ry = drag.ry + (drag.cx - drag.x) * pxToRad;
+                const rx = clampNumber(drag.rx - (drag.cy - drag.y) * pxToRad * 0.5, -0.6, 0.6);
+                spring('ry', 'vy', ry, 320, 32, dt);
+                spring('rx', 'vx', rx, 320, 32, dt);
+                spring('k', 'vk', fit * 1.03, 200, 22, dt);
+            } else if (spinning) {
+                st.ry += st.vy * dt;
+                st.vy *= Math.exp(-2.4 * dt);
+                spring('rx', 'vx', 0, 90, 14, dt);
+                if (Math.abs(st.vy) < 3) {
+                    spinning = false;
+                    face = Math.round(st.ry / Math.PI) * Math.PI;
+                }
             } else {
-                spring('rx', 'vrx', targetRx, 110, 12, h);
-                spring('ry', 'vry', targetRy, 110, 12, h);
-                spring('k', 'vk', 1, 120, 14, h);
+                spring('ry', 'vy', face, 110, 13, dt);
+                spring('rx', 'vx', 0, 110, 13, dt);
             }
-        }
-        render();
+            if (!drag) spring('k', 'vk', closing ? 1 : fit, 120, 16, dt);
+            spring('px', 'vpx', closing ? 0 : home.x, 130, 19, dt);
+            spring('py', 'vpy', closing ? 0 : home.y, 130, 19, dt);
+        };
 
-        const moving = finger
-            || Math.abs(st.rx) + Math.abs(st.ry) > 0.02
-            || Math.abs(st.vrx) + Math.abs(st.vry) > 0.05
-            || Math.abs(scrollTilt) > 0.02
-            || Math.abs(st.k - 1) > 0.0005;
+        const render = () => {
+            rotor.style.transform = `translate3d(${st.px.toFixed(2)}px, ${st.py.toFixed(2)}px, 0) scale(${st.k.toFixed(4)}) rotateX(${st.rx.toFixed(4)}rad) rotateY(${st.ry.toFixed(4)}rad)`;
+            const frontSide = Math.cos(st.ry) >= 0;
+            front.style.visibility = frontSide ? 'visible' : 'hidden';
+            back.style.visibility = frontSide ? 'hidden' : 'visible';
+            // The old gloss: the soft white glare, moved by the card's angle
+            const lean = Math.sin(st.ry);
+            const gx = `${(40 - lean * 45).toFixed(1)}%`;
+            const gy = `${(30 + st.rx * 60).toFixed(1)}%`;
+            front.style.setProperty('--glare-x', gx);
+            front.style.setProperty('--glare-y', gy);
+            back.style.setProperty('--glare-x', gx);
+            back.style.setProperty('--glare-y', gy);
+        };
 
-        if (moving) {
-            frameId = window.requestAnimationFrame(frame);
-        } else {
-            st.rx = 0; st.ry = 0; st.k = 1; st.vrx = 0; st.vry = 0; st.vk = 0;
-            scrollTilt = 0;
+        const finish = () => {
+            if (frameId !== null) window.cancelAnimationFrame(frameId);
+            window.removeEventListener('keydown', onKey);
+            window.removeEventListener('resize', requestClose);
+            overlay.remove();
+            card.style.visibility = '';
+            session = null;
+        };
+
+        const frame = (now) => {
+            const dt = Math.min((now - (last || now)) / 1000, 1 / 20);
+            last = now;
+            for (let i = 0, n = Math.max(1, Math.ceil(dt * 240)); i < n; i++) step(dt / n);
             render();
-        }
-    };
+            if (closing) {
+                const rested = Math.hypot(st.px, st.py) < 0.6 && Math.abs(st.ry - face) < 0.01 && Math.abs(st.vy) < 0.05;
+                if (rested || now - closeAt > 1400) { // the time limit guarantees the overlay always goes away
+                    finish();
+                    return;
+                }
+            }
+            frameId = window.requestAnimationFrame(frame);
+        };
 
-    const wake = () => {
-        if (frameId !== null) return;
-        lastFrame = performance.now();
+        function requestClose() {
+            if (closing) return;
+            closing = true;
+            closeAt = performance.now();
+            drag = null;
+            spinning = false;
+            // Land face up, by the shortest way round
+            face = Math.round(st.ry / (2 * Math.PI)) * 2 * Math.PI;
+            rotor.classList.remove('is-held');
+            overlay.classList.remove('is-open');
+        }
+        function onKey(e) {
+            if (e.key === 'Escape') requestClose();
+        }
+
+        const onCard = (e) => rotor.contains(e.target);
+
+        overlay.addEventListener('pointerdown', (e) => {
+            if (closing || e.target === close || close.contains(e.target)) return;
+            if (!onCard(e)) {
+                offPress = [e.clientX, e.clientY];
+                return;
+            }
+            try { overlay.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+            spinning = false;
+            rotor.classList.add('is-held');
+            drag = { x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, ry: st.ry, rx: st.rx, samples: [[performance.now(), e.clientX]] };
+        });
+        overlay.addEventListener('pointermove', (e) => {
+            if (!drag) return;
+            drag.cx = e.clientX;
+            drag.cy = e.clientY;
+            drag.samples.push([performance.now(), e.clientX]);
+            if (drag.samples.length > 8) drag.samples.shift();
+        });
+        const release = (e) => {
+            if (drag) {
+                // A flick spins it on; a slow let-go settles on the nearest face
+                const now = performance.now();
+                const recent = drag.samples.filter(([t]) => now - t < 100);
+                const [t0, x0] = recent[0] ?? drag.samples[drag.samples.length - 1];
+                const [t1, x1] = drag.samples[drag.samples.length - 1];
+                const speed = t1 > t0 ? ((x1 - x0) / (t1 - t0)) * 1000 * (Math.PI / rect.width) : 0; // rad/s
+                if (Math.abs(speed) > 4) {
+                    spinning = true;
+                    st.vy = clampNumber(speed, -28, 28);
+                } else {
+                    face = Math.round(st.ry / Math.PI) * Math.PI;
+                }
+                drag = null;
+                rotor.classList.remove('is-held');
+            } else if (offPress && e && Math.hypot(e.clientX - offPress[0], e.clientY - offPress[1]) < 10) {
+                requestClose(); // a tap off the card
+            }
+            offPress = null;
+        };
+        overlay.addEventListener('pointerup', release);
+        overlay.addEventListener('pointercancel', () => { offPress = null; release(); });
+        // Older iOS ignores touch-action on some elements: keep touches on the overlay from scrolling the page
+        overlay.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+        close.addEventListener('click', requestClose);
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('resize', requestClose);
+
+        session = { finish };
+        render();
+        // Next frame, so the dim fades in from clear
+        window.requestAnimationFrame(() => overlay.classList.add('is-open'));
         frameId = window.requestAnimationFrame(frame);
     };
 
-    const readFinger = (e) => {
-        const touch = e.touches[0];
-        if (!touch) return;
-        finger = { x: touch.clientX, y: touch.clientY };
-        wake();
-    };
-
-    const handleTouchStart = (e) => {
-        wrapper.classList.add('is-held');
-        readFinger(e);
-    };
-
-    const handleTouchEnd = (e) => {
-        if (e.touches && e.touches.length > 0) return;
-        finger = null;
-        wrapper.classList.remove('is-held');
-        wake();
-    };
-
-    const handleScroll = () => {
-        const now = performance.now();
-        const y = window.scrollY;
-        const elapsed = now - lastScrollAt;
-        if (visible && elapsed > 0 && elapsed < 120) {
-            const speed = (y - lastScrollY) / elapsed; // px per ms
-            scrollTilt = clampNumber(speed * 2.6, -7, 7);
-            wake();
-        }
-        lastScrollY = y;
-        lastScrollAt = now;
-    };
-
-    const observer = new IntersectionObserver((entries) => {
-        visible = entries[entries.length - 1].isIntersecting;
-    });
-    observer.observe(wrapper);
-
-    card.style.transition = 'none';
-    wrapper.classList.add('is-holo');
-
-    wrapper.addEventListener('touchstart', handleTouchStart, { passive: true });
-    wrapper.addEventListener('touchmove', readFinger, { passive: true });
-    wrapper.addEventListener('touchend', handleTouchEnd, { passive: true });
-    wrapper.addEventListener('touchcancel', handleTouchEnd, { passive: true });
-    window.addEventListener('scroll', handleScroll, { passive: true });
+    wrapper.classList.add('is-pickable');
+    wrapper.addEventListener('click', open);
 
     return () => {
-        wrapper.removeEventListener('touchstart', handleTouchStart);
-        wrapper.removeEventListener('touchmove', readFinger);
-        wrapper.removeEventListener('touchend', handleTouchEnd);
-        wrapper.removeEventListener('touchcancel', handleTouchEnd);
-        window.removeEventListener('scroll', handleScroll);
-        observer.disconnect();
-        if (frameId !== null) window.cancelAnimationFrame(frameId);
-        wrapper.classList.remove('is-holo', 'is-held');
+        wrapper.removeEventListener('click', open);
+        wrapper.classList.remove('is-pickable');
+        if (session) session.finish();
     };
 }
 
@@ -162,13 +233,10 @@ export function useCardTilt() {
 
         if (!wrapper || !card) return;
 
-        // Phones, behind ?cards=holo while it is judged on a real device: the card is handled like a
-        // trading card. It leans toward the finger on a spring, tips with the scroll as it goes by,
-        // springs back with a little overshoot, and a foil sheen shows only while it moves.
-        // Every listener is passive and nothing here touches scrolling.
+        // Phones, behind ?cards=holo while it is judged on a real device: tapping a card picks it up
+        // (see attachPickupCard). In the page the cards stay still, so scrolling past them is calm.
         if (HOLO_ENABLED && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
-            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-            return attachHoloCard(wrapper, card);
+            return attachPickupCard(wrapper, card);
         }
 
         let enterTimeout;

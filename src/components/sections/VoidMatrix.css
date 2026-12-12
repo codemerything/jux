@@ -237,34 +237,117 @@
   transition: opacity 0.2s ease-in;
 }
 
-/* Foil sheen for the phone card handling: a wide iridescent band that slides with the tilt.
-   Plain alpha, no blend mode (blend modes over backdrop-filter in 3D are unreliable in Safari). */
-.card-foil {
+/* A card picked up on a phone (see attachPickupCard in useCardTilt.js) */
+.card-pickup {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  perspective: 1100px;
+  background: rgba(0, 0, 0, 0);
+  transition: background-color 0.35s ease-out;
+  font-family: var(--font-body);
+  color: var(--on-surface);
+}
+
+.card-pickup.is-open {
+  background: rgba(0, 0, 0, 0.8);
+}
+
+.card-pickup-rotor {
   position: absolute;
-  inset: -45%;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 4;
-  transform: translate3d(0, 0, 0);
-  background: linear-gradient(
-    112deg,
-    transparent 34%,
-    rgba(255, 70, 70, 0.11) 41%,
-    rgba(255, 190, 110, 0.10) 46%,
-    rgba(130, 255, 215, 0.09) 51%,
-    rgba(120, 165, 255, 0.11) 56%,
-    rgba(215, 130, 255, 0.09) 61%,
-    transparent 68%
-  );
+  transform-style: preserve-3d;
+  will-change: transform;
 }
 
-.card-wrapper.is-holo .glass-card::before {
-  display: none;
+.card-pickup-face.glass-card {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  /* Solid, not frosted: there is nothing behind a held card worth blurring, and it turns cleanly */
+  background-color: rgb(13, 13, 13);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
 }
 
-.card-wrapper.is-holo.is-held .glass-card::after {
+.card-pickup-back.glass-card {
+  transform: rotateY(180deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    radial-gradient(circle at 50% 45%, rgba(40, 40, 40, 1) 0%, rgba(13, 13, 13, 1) 70%);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+}
+
+.card-pickup-mark {
+  width: 46%;
+  color: #ffffff;
+}
+
+.card-pickup-mark svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.card-pickup-label {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 0.95rem;
+  color: var(--on-surface-variant);
+}
+
+/* The old gloss on a held card: the soft glare while a finger is on it, the wipe on let go */
+.card-pickup-rotor .glass-card::after {
+  opacity: 0.6;
+}
+
+.card-pickup-rotor.is-held .glass-card::after {
   opacity: 1;
   transition: opacity 0.2s ease-in;
+}
+
+.card-pickup-rotor.is-held .glass-card::before {
+  transform: translateX(100%);
+  transition: none;
+}
+
+.card-pickup-close {
+  position: absolute;
+  top: max(1rem, env(safe-area-inset-top));
+  right: 1rem;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 20, 20, 0.8);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity 0.3s ease-out;
+}
+
+.card-pickup.is-open .card-pickup-close {
+  opacity: 1;
+}
+
+.card-wrapper.is-pickable {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Shimmer overlay for card */

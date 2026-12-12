@@ -24,8 +24,6 @@ export default function VoidCard({
             }}
         >
             <div className="glass-card" ref={cardRef}>
-                {/* Foil sheen, only shown by the phone card handling (?cards=holo) while the card moves */}
-                <div className="card-foil" aria-hidden="true" />
                 {/* Content Header */}
                 <div className="card-header">
                     <h1 className="card-title dot-matrix">{title}</h1>
