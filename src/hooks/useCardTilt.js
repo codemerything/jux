@@ -69,8 +69,9 @@ function attachPickupCard(wrapper, card) {
             y: window.innerHeight / 2 - (rect.top + rect.height / 2),
         };
         // ry/rx in radians, k scale, px/py offset in px from the card's place in the page
-        const st = { ry: reduce ? 0 : -2 * Math.PI, vy: 0, rx: 0, vx: 0, k: 1, vk: 0, px: 0, vpx: 0, py: 0, vpy: 0 };
-        let face = 0;
+        // A tap turns the card half round, from the face it shows in the page to its back
+        const st = { ry: reduce ? Math.PI : 0, vy: 0, rx: 0, vx: 0, k: 1, vk: 0, px: 0, vpx: 0, py: 0, vpy: 0 };
+        let face = Math.PI;
         let spinning = false;
         let drag = null;
         let offPress = null;
