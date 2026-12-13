@@ -57,7 +57,8 @@ export const DEFAULTS = {
   screenRawGlare: 0.2,                            // with screenRaw: how much of the room still reflects in the screen (a bright room greys the blacks)
   // lighter running for a busy page or a phone; the defaults are the full-quality studio settings
   shadowSize: 2048,                               // cast shadow map, pixels a side
-  shadowEvery: 1,                                 // redraw the cast shadows every Nth frame
+  shadowEvery: 1,                                 // redraw the cast shadows every Nth frame (above 1 the shadows trail a turning phone: seen as flicker on phones)
+  castShadows: true,                              // false = no cast shadow pass at all (also drops the light falloff across the phone)
   transmissionScale: 1,                           // resolution of the picture seen through the frost (1 = full)
 };
 
@@ -159,7 +160,9 @@ export async function createJuxPhone(container, options = {}) {
   // the glass over the lens and the dot matrix mirrors the studio; give it a dimmer copy of the room so a softbox can't white it out
   // With the real studio picture that copy is the same room with only its hottest pixels (the key softbox) held right back, so
   // glossy things still sit in the room but never mirror the softbox as a white sheet when they turn to face it.
-  const GLASS_ENV = { lens_glass_clear: 0.32, lens_inner: 1.2, smoked_glass: 0.7, screen_glass: 0.8, frost_shell: 1.0 };
+  // led_substrate: the black board behind the dot matrix. Left to the room it picks up a grey sheen from the key softbox at some
+  // turns, so the panel's face stops matching its black surround; it keeps only a trace of the room.
+  const GLASS_ENV = { lens_glass_clear: 0.32, lens_inner: 1.2, smoked_glass: 0.7, screen_glass: 0.8, frost_shell: 1.0, led_substrate: 0.15 };
   let envGlass = hdr ? buildHdriEnv(renderer, hdr, { dimKey: p.env.glassKey }) : null;
   const dimGlass = () => { for (const [k, v] of Object.entries(GLASS_ENV)) { mats[k].envMap = (k === 'lens_glass_clear' ? envRT : envGlass || envRT).texture; mats[k].envMapIntensity = (envGlass ? v : v * 0.4) * p.env.intensity * (k === 'screen_glass' && !mats[k].toneMapped ? p.exposure * p.screenRawGlare : 1); } };
   dimGlass();
@@ -170,7 +173,7 @@ export async function createJuxPhone(container, options = {}) {
   // Cast shadows. All the light comes from the studio picture, which cannot cast shadows, so the key softbox gets a shadow
   // map of its own (a light with no brightness) and every material takes that share of the room's light away where it is
   // blocked. Parts then shade each other: the camera turret onto its deck, the plates onto the frost and the board inside.
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
+  renderer.shadowMap.enabled = !!p.castShadows; renderer.shadowMap.type = THREE.VSMShadowMap;
   if (p.shadowEvery > 1) renderer.shadowMap.autoUpdate = false;
   renderer.transmissionResolutionScale = p.transmissionScale;
   const keyLight = new THREE.DirectionalLight(0xffffff, 0);
@@ -192,6 +195,7 @@ export async function createJuxPhone(container, options = {}) {
         #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
         { DirectionalLightShadow ks = directionalLightShadows[ 0 ];
           float kv = receiveShadow ? getShadow( directionalShadowMap[ 0 ], ks.shadowMapSize, ks.shadowIntensity, ks.shadowBias, ks.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
+          kv = ( kv >= 0.0 && kv <= 1.0 ) ? kv : 1.0;     // a soft-shadow lookup that went out of range (possible on phone graphics chips) must not blank the surface
           // the key only owns a share of the light on a surface that faces it; where it merely grazes (the back, in the
           // hero pose) its shadow is long but takes almost nothing away, exactly as a big soft source behaves
           float facing = clamp( dot( geometryNormal, directionalLights[ 0 ].direction ) * 1.7, 0.0, 1.0 );
@@ -346,12 +350,14 @@ export async function createJuxPhone(container, options = {}) {
   }
   const touchScreen = () => { if (screenTex) screenTex.needsUpdate = true; };            // the screen's canvas was redrawn (for live: false)
   const setYaw = (a) => { yawG.rotation.z = a; };
-  // The frosted shell is what makes the renderer draw the scene twice (once to see through it). When the page knows the back is
-  // turned away it can switch the shell off and save that whole pass; nothing visible changes from the screen side.
-  let frostMeshes = null;
-  function setFrostVisible(on) {
-    if (!frostMeshes) { frostMeshes = []; scene.traverse((o) => { if (o.isMesh && o.material === mats.frost_shell) frostMeshes.push(o); }); }
-    for (const o of frostMeshes) o.visible = on;
+  // The see-through parts (frosted shell, the glass over the dot matrix, the flash lens) make the renderer draw the whole scene
+  // twice, once to look through them. All three are on the back. When the page knows the back is turned away it can switch them
+  // off and save that pass: half the triangles each frame, and nothing visible changes from the screen side
+  // (tools/frosttest.mjs, tools/passtest.mjs). Hiding the frost alone saves nothing: the other two still trigger the pass.
+  let seeThrough = null;
+  function setSeeThroughVisible(on) {
+    if (!seeThrough) { seeThrough = []; scene.traverse((o) => { if (o.isMesh && o.material.transmission > 0) seeThrough.push(o); }); }
+    for (const o of seeThrough) o.visible = on;
   }
   function rebuildEnv() { const old = envRT, oldG = envGlass; envRT = makeEnv(); if (hdr) envGlass = buildHdriEnv(renderer, hdr, { dimKey: p.env.glassKey }); scene.environment = envRT.texture; dimGlass(); old.dispose(); oldG?.dispose(); }
 
@@ -362,5 +368,5 @@ export async function createJuxPhone(container, options = {}) {
     Object.values(mats).forEach((m) => m.dispose()); Object.values(aoMats).forEach((m) => m.dispose()); Object.values(aoTex).forEach((t) => t.dispose()); hdr?.dispose(); screenTex?.dispose(); led.texture.dispose(); internalsMap.dispose();
     renderer.dispose(); renderer.domElement.remove();
   }
-  return { params: p, update, rebuildEnv, setView, setScreen, touchScreen, setYaw, setFrostVisible, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles) } };
+  return { params: p, update, rebuildEnv, setView, setScreen, touchScreen, setYaw, setSeeThroughVisible, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles) } };
 }

@@ -6,6 +6,8 @@ import { createJuxPhone } from './juxPhone/jux-phone.js';
 // Its model, textures and decoder are the static files already on the site under /lab/phone/.
 // Tuning from the URL on a real device: ?phonezoom=1.3 (how big it sits), ?phoneside=back (which side faces out),
 // ?phonepr=1.5 (pixel ratio cap), ?phonestats=1 (frames a second readout, bottom left).
+// Finding a flicker on a device: ?phoneshadows=0 (no cast shadows), ?phonesee=0 (see-through parts stay off),
+// ?phoneshadow=2 (shadows every 2nd frame), ?phoneshadowsize=1024.
 const ASSET_BASE = '/lab/phone/';
 const SCREEN_W = 690;
 const SCREEN_H = 1480; // the screen opening is 69 x 148 mm
@@ -171,8 +173,8 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                 yaw = spin;
             }
             viewer.setYaw(yaw);
-            // Screen side towards the camera: the frosted back cannot be seen, so its see-through pass is skipped
-            viewer.setFrostVisible(backOut ? Math.cos(yaw) > -0.25 : Math.cos(yaw) < 0.25);
+            // Screen side towards the camera: nothing see-through on the back can be seen, so that whole pass is skipped
+            viewer.setSeeThroughVisible(seeThrough && (backOut ? Math.cos(yaw) > -0.25 : Math.cos(yaw) < 0.25));
             drawScreen(now);
             if (stats) {
                 stats.n += 1;
@@ -222,7 +224,9 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
 
         const zoom = Number.parseFloat(readParam('phonezoom'));
         const pixelRatio = Number.parseFloat(readParam('phonepr'));
-        const narrow = window.innerWidth <= 768;
+        const seeThrough = readParam('phonesee') !== '0';
+        const shadowEvery = Number.parseInt(readParam('phoneshadow'), 10);
+        const shadowSize = Number.parseInt(readParam('phoneshadowsize'), 10);
         createJuxPhone(container, {
             base: ASSET_BASE,
             transparent: true,
@@ -233,9 +237,10 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             zoom: Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 2.2 ? zoom : 1.3,
             screenRaw: true,
             pixelRatio: Number.isFinite(pixelRatio) && pixelRatio >= 0.75 && pixelRatio <= 3 ? pixelRatio : 2,
-            // Phones: a smaller shadow map redrawn every other frame; the phone only sways, so it reads the same
-            shadowSize: narrow ? 1024 : 2048,
-            shadowEvery: narrow ? 2 : 1,
+            // Cast shadows at full size, redrawn every frame: every other frame made the materials flicker on a real phone
+            shadowSize: [512, 1024, 2048].includes(shadowSize) ? shadowSize : 2048,
+            shadowEvery: shadowEvery >= 1 && shadowEvery <= 4 ? shadowEvery : 1,
+            castShadows: readParam('phoneshadows') !== '0',
             onFrame,
         }).then((created) => {
             if (cancelled) {
