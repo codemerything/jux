@@ -1,0 +1,249 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createJuxPhone } from './juxPhone/jux-phone.js';
+
+// The Jux phone model in the browser (built and tuned in jux-lab/phone-web). A drop-in for WebGLPhone: same props.
+// Hidden behind ?phone=jux on the home page while it is being tested; nothing loads it otherwise.
+// Its model, textures and decoder are the static files already on the site under /lab/phone/.
+// Tuning from the URL on a real device: ?phonezoom=1.3 (how big it sits), ?phoneside=back (which side faces out).
+const ASSET_BASE = '/lab/phone/';
+const SCREEN_W = 690;
+const SCREEN_H = 1480; // the screen opening is 69 x 148 mm
+
+const readParam = (name) => {
+    try {
+        return new URLSearchParams(window.location.search).get(name);
+    } catch {
+        return null;
+    }
+};
+
+export default function JuxPhone3D({ activeService, screenStyles, suspendPlayback, stepTurn = false, className = '', style = {} }) {
+    const containerRef = useRef(null);
+    const videoRefs = useRef([]);
+    const [status, setStatus] = useState('loading'); // loading | ready | failed
+    // Latest props and on-screen state, read by the render loop without re-running the scene effect
+    const live = useRef({ activeService, suspendPlayback, stepTurn, isVisible: false });
+    const turnRef = useRef({ service: null, startedAt: -Infinity, direction: 1 });
+    const syncVideosRef = useRef(() => {});
+
+    syncVideosRef.current = () => {
+        const { activeService: service, suspendPlayback: suspended, isVisible } = live.current;
+        const activeIndex = Math.max(0, service - 1);
+        videoRefs.current.forEach((video, index) => {
+            if (!video) return;
+            // Only the active screen's video decodes, and only while the phone is on (or near) screen
+            if (isVisible && !suspended && !document.hidden && index === activeIndex) {
+                video.play().catch(() => {});
+            } else {
+                video.pause();
+            }
+        });
+    };
+
+    useEffect(() => {
+        live.current.activeService = activeService;
+        live.current.suspendPlayback = suspendPlayback;
+        live.current.stepTurn = stepTurn;
+        // Phones: a short turn of the handset on each service change (read by the render loop)
+        const previous = turnRef.current.service;
+        if (stepTurn && previous !== null && previous !== activeService) {
+            turnRef.current.startedAt = performance.now();
+            turnRef.current.direction = activeService > previous ? 1 : -1;
+        }
+        turnRef.current.service = activeService;
+        syncVideosRef.current();
+    }, [activeService, suspendPlayback, stepTurn]);
+
+    useEffect(() => {
+        const container = containerRef.current;
+        if (!container) return undefined;
+        let cancelled = false;
+        let viewer = null;
+
+        // --- Front screen: the service pictures and videos, drawn into one canvas the phone shows ---
+        const canvas = document.createElement('canvas');
+        canvas.width = SCREEN_W;
+        canvas.height = SCREEN_H;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+        let screenDirty = true;
+        const sources = screenStyles.map((item, index) => {
+            if (item.image) {
+                const image = new Image();
+                image.decoding = 'async';
+                image.onload = () => { screenDirty = true; };
+                image.src = item.image;
+                return image;
+            }
+            return item.video ? videoRefs.current[index] ?? null : null;
+        });
+        const drawCover = (source, alpha) => {
+            if (!source) return false;
+            const isVideo = source instanceof HTMLVideoElement;
+            const w = isVideo ? source.videoWidth : source.naturalWidth;
+            const h = isVideo ? source.videoHeight : source.naturalHeight;
+            if (!w || !h || (isVideo && source.readyState < 2)) return false;
+            const scale = Math.max(SCREEN_W / w, SCREEN_H / h);
+            ctx.globalAlpha = alpha;
+            ctx.drawImage(source, (SCREEN_W - w * scale) / 2, (SCREEN_H - h * scale) / 2, w * scale, h * scale);
+            ctx.globalAlpha = 1;
+            return true;
+        };
+        let shown = Math.max(0, live.current.activeService - 1);
+        let previous = shown;
+        let fadeStart = -Infinity;
+        const drawScreen = (now) => {
+            const wanted = Math.max(0, live.current.activeService - 1);
+            if (wanted !== shown) {
+                previous = shown;
+                shown = wanted;
+                fadeStart = now;
+            }
+            const fade = Math.min(1, (now - fadeStart) / 350);
+            const source = sources[shown];
+            const playing = source instanceof HTMLVideoElement && !source.paused;
+            if (!screenDirty && fade >= 1 && !playing) return false;
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
+            if (fade < 1) drawCover(sources[previous], 1);
+            const drawn = drawCover(source, fade * fade * (3 - 2 * fade));
+            // keep trying until the picture or the first video frame has arrived
+            screenDirty = fade < 1 || !drawn;
+            return true;
+        };
+
+        // --- Turning: the same behaviour as the current phone ---
+        // Narrow screens: a slow sway about the front with a quick turn on each service change.
+        // Wider screens: a slow continuous turn, and a sideways drag turns it by hand.
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const backOut = readParam('phoneside') === 'back';
+        let spin = 0;
+        let dragging = false;
+        let lastX = 0;
+        let lastFrame = performance.now();
+        const onFrame = () => {
+            const now = performance.now();
+            const dt = Math.min(100, now - lastFrame);
+            lastFrame = now;
+            let yaw;
+            if (window.innerWidth <= 768) {
+                const turn = turnRef.current;
+                const turnT = (now - turn.startedAt) / 900;
+                let step = 0;
+                if (turnT >= 0 && turnT < 1) {
+                    const out = Math.min(1, turnT / 0.22);
+                    const back = Math.max(0, (turnT - 0.22) / 0.78);
+                    step = turn.direction * 0.3 * (1 - Math.pow(1 - out, 3)) * (1 - back * back * (3 - 2 * back));
+                }
+                yaw = (reduceMotion ? 0 : Math.sin(now * 0.0004) * 0.5) + step;
+            } else {
+                if (!dragging && !reduceMotion) spin += (dt / 1000) * ((Math.PI * 2) / 50);
+                yaw = spin;
+            }
+            viewer?.setYaw(yaw);
+            if (drawScreen(now)) viewer?.touchScreen();
+        };
+
+        const onPointerDown = (event) => {
+            if (window.innerWidth <= 768) return;
+            dragging = true;
+            lastX = event.clientX;
+            container.setPointerCapture?.(event.pointerId);
+        };
+        const onPointerMove = (event) => {
+            if (!dragging) return;
+            spin += (event.clientX - lastX) * 0.01;
+            lastX = event.clientX;
+        };
+        const onPointerUp = () => { dragging = false; };
+        container.addEventListener('pointerdown', onPointerDown);
+        container.addEventListener('pointermove', onPointerMove);
+        container.addEventListener('pointerup', onPointerUp);
+        container.addEventListener('pointercancel', onPointerUp);
+
+        const visibilityObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                live.current.isVisible = entry.isIntersecting;
+                syncVideosRef.current();
+            });
+        }, { rootMargin: '400px' });
+        visibilityObserver.observe(container);
+        const handleDocumentVisibility = () => syncVideosRef.current();
+        document.addEventListener('visibilitychange', handleDocumentVisibility);
+
+        const zoom = Number.parseFloat(readParam('phonezoom'));
+        createJuxPhone(container, {
+            base: ASSET_BASE,
+            transparent: true,
+            floorShadow: false,
+            orbit: false,
+            idle: true,
+            view: backOut ? 'uprightBack' : 'upright',
+            zoom: Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 2.2 ? zoom : 1.3,
+            onFrame,
+        }).then((created) => {
+            if (cancelled) {
+                created.dispose();
+                return;
+            }
+            viewer = created;
+            // Sized by the box, never by the canvas's own pixel size; up and down swipes stay with the page
+            created.renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;display:block;outline:none;touch-action:pan-y';
+            created.setScreen(canvas, { live: false });
+            screenDirty = true;
+            setStatus('ready');
+        }).catch((error) => {
+            if (cancelled) return;
+            console.error('Jux phone failed to load', error);
+            setStatus('failed');
+        });
+
+        return () => {
+            cancelled = true;
+            container.removeEventListener('pointerdown', onPointerDown);
+            container.removeEventListener('pointermove', onPointerMove);
+            container.removeEventListener('pointerup', onPointerUp);
+            container.removeEventListener('pointercancel', onPointerUp);
+            visibilityObserver.disconnect();
+            document.removeEventListener('visibilitychange', handleDocumentVisibility);
+            sources.forEach((source) => { if (source instanceof HTMLImageElement) source.onload = null; });
+            viewer?.dispose();
+        };
+    }, [screenStyles]); // built once; service changes are read by the render loop
+
+    return (
+        <div className={`relative w-full h-full ${className}`} style={style}>
+            <div
+                ref={containerRef}
+                className="absolute inset-0 z-10 w-full h-full cursor-grab active:cursor-grabbing"
+                style={{ touchAction: 'pan-y', opacity: status === 'ready' ? 1 : 0, transition: 'opacity 500ms ease' }}
+            />
+
+            {status !== 'ready' && (
+                <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center" role="status" aria-label="Loading the phone">
+                    {status === 'loading' && (
+                        <span className="h-6 w-6 animate-spin rounded-full border-2 border-current border-t-transparent opacity-40" />
+                    )}
+                </div>
+            )}
+
+            {/* Hidden video store for the screen */}
+            <div className="hidden">
+                {screenStyles.map((item, i) => (
+                    item.video ? (
+                        <video
+                            key={i}
+                            ref={(el) => { videoRefs.current[i] = el; }}
+                            src={item.video}
+                            crossOrigin="anonymous"
+                            playsInline
+                            loop
+                            muted
+                        />
+                    ) : null
+                ))}
+            </div>
+        </div>
+    );
+}

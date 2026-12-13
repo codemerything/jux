@@ -101,6 +101,12 @@ const readStageParam = (name) => {
     }
 };
 
+// Hidden test, ?phone=jux: the new Jux phone model in place of the current 3D phone. It loads as its own
+// chunk only when the switch is in the address, so nothing changes for everyone else.
+const USE_JUX_PHONE = readStageParam('phone') === 'jux';
+const loadJuxPhone = () => import('../ui/JuxPhone3D');
+const JuxPhone3D = lazy(loadJuxPhone);
+
 const STAGE_STEP_SVH = (() => {
     const value = Number.parseFloat(readStageParam('stagestep'));
     return Number.isFinite(value) && value >= 40 && value <= 160 ? value : 72;
@@ -492,7 +498,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     }, [shouldLoadPhoneMedia]);
 
     useEffect(() => {
-        const warm = () => { loadWebGLPhone().catch(() => {}); };
+        const warm = () => { (USE_JUX_PHONE ? loadJuxPhone : loadWebGLPhone)().catch(() => {}); };
         if ('requestIdleCallback' in window) {
             const id = window.requestIdleCallback(warm, { timeout: 2500 });
             return () => window.cancelIdleCallback(id);
@@ -1555,9 +1561,11 @@ function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback =
         return placeholder;
     }
 
+    const Phone3D = USE_JUX_PHONE ? JuxPhone3D : WebGLPhone;
+
     return (
         <Suspense fallback={placeholder}>
-            <WebGLPhone
+            <Phone3D
                 activeService={activeService}
                 screenStyles={serviceScreenStyles}
                 suspendPlayback={suspendPlayback}
