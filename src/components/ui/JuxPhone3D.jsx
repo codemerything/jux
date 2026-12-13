@@ -22,7 +22,54 @@ const readParam = (name) => {
     }
 };
 
-export default function JuxPhone3D({ activeService, screenStyles, suspendPlayback, stepTurn = false, flipped = false, className = '', style = {} }) {
+// One phone for the whole page, started early. Sam (2026-12-12): "the phone takes like 7 seconds to load ... It seems wrong to have
+// the phone load wheel on an empty section." It used to start only when the services section came near. Now Services.jsx calls
+// warmJuxPhone() as soon as the page has settled: the files download, the model decodes and the shaders link in the background,
+// in a box parked off screen (nothing is drawn there). When a phone slot mounts it moves that box into place, so the phone is
+// normally already there. The box is parked again on unmount and reused, never rebuilt.
+const PARKED = 'position:fixed;left:-10000px;top:0;width:413px;height:627px;pointer-events:none';
+let shared = null;
+export function warmJuxPhone() {
+    if (shared) return shared;
+    const host = document.createElement('div');
+    host.style.cssText = PARKED;
+    document.body.appendChild(host);
+    const hooks = { onFrame: null };
+    const narrow = window.innerWidth <= 768;
+    const zoom = Number.parseFloat(readParam('phonezoom'));
+    const pixelRatio = Number.parseFloat(readParam('phonepr'));
+    const shadowEvery = Number.parseInt(readParam('phoneshadow'), 10);
+    const shadowSize = Number.parseInt(readParam('phoneshadowsize'), 10);
+    shared = { host, hooks, viewer: null, promise: null };
+    shared.promise = createJuxPhone(host, {
+        base: ASSET_BASE,
+        transparent: true,
+        floorShadow: false,
+        orbit: false,
+        idle: true,
+        view: readParam('phoneside') === 'back' ? 'uprightBack' : 'upright',
+        zoom: Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 2.2 ? zoom : 1.3,
+        screenRaw: true,
+        pixelRatio: Number.isFinite(pixelRatio) && pixelRatio >= 0.75 && pixelRatio <= 3 ? pixelRatio : 2,
+        // Phones get the 1024 px shadow pictures: a third of the bytes of the 2048 ones
+        aoSuffix: narrow ? '_1k' : '',
+        // When cast shadows are on they are full size and redrawn every frame
+        shadowSize: [512, 1024, 2048].includes(shadowSize) ? shadowSize : 2048,
+        shadowEvery: shadowEvery >= 1 && shadowEvery <= 4 ? shadowEvery : 1,
+        castShadows: readParam('phoneshadows') === '1' || (readParam('phoneshadows') !== '0' && !narrow),
+        onFrame: () => hooks.onFrame?.(),
+    }).then((created) => {
+        shared.viewer = created;
+        window.__juxPhoneReadyAt = Math.round(performance.now());      // ms after the page opened; read by the load-time test
+        // Sized by the box, never by the canvas's own pixel size; up and down swipes stay with the page
+        created.renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;display:block;outline:none;touch-action:pan-y';
+        return created;
+    });
+    shared.promise.catch(() => {});
+    return shared;
+}
+
+export default function JuxPhone3D({ activeService, screenStyles, suspendPlayback, stepTurn = false, flipped = false, poster = null, className = '', style = {} }) {
     const containerRef = useRef(null);
     const videoRefs = useRef([]);
     const [status, setStatus] = useState('loading'); // loading | ready | failed
@@ -143,6 +190,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         let dragging = false;
         let lastX = 0;
         let lastFrame = performance.now();
+        let swayStart = performance.now();              // the sway starts from straight-on when the phone appears, the pose of the still it fades in over
         // Phones: the flip button turns it round to its back (a timed, eased move) and back again.
         // ?phoneback=-0.45 sets the resting angle of the back view, in radians past straight-on.
         const backAngle = Number.parseFloat(readParam('phoneback'));
@@ -168,7 +216,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                 if (flip !== target) flip = reduceMotion ? target : Math.max(0, Math.min(1, flip + (target ? 1 : -1) * (dt / 1100)));
                 const eased = flip * flip * (3 - 2 * flip);
                 // the back view sways less, so it stays on its good angle
-                const sway = reduceMotion ? 0 : Math.sin(now * 0.0004) * (0.5 - 0.3 * eased);
+                const sway = reduceMotion ? 0 : Math.sin((now - swayStart) * 0.0004) * (0.5 - 0.3 * eased);
                 yaw = eased * BACK_YAW + sway + step * (1 - eased);
             } else {
                 if (!dragging && !reduceMotion) spin += (dt / 1000) * ((Math.PI * 2) / 50);
@@ -189,7 +237,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                         document.body.appendChild(stats.el);
                     }
                     const c = viewer.renderer.domElement;
-                    stats.el.textContent = `phone ${(stats.n * 1000 / (now - stats.t)).toFixed(0)} fps  slowest ${stats.worst.toFixed(0)} ms\n${c.width}x${c.height}  ${direct ? 'video' : 'picture'}`;
+                    stats.el.textContent = `phone ${(stats.n * 1000 / (now - stats.t)).toFixed(0)} fps  slowest ${stats.worst.toFixed(0)} ms\n${c.width}x${c.height}  ${direct ? 'video' : 'picture'}\nloaded in ${((viewer.stats.timings?.ready ?? 0) / 1000).toFixed(1)} s (files ${((viewer.stats.timings?.shadows ?? 0) / 1000).toFixed(1)} s)`;
                     stats.n = 0;
                     stats.t = now;
                     stats.worst = 0;
@@ -224,36 +272,18 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         const handleDocumentVisibility = () => syncVideosRef.current();
         document.addEventListener('visibilitychange', handleDocumentVisibility);
 
-        const zoom = Number.parseFloat(readParam('phonezoom'));
-        const pixelRatio = Number.parseFloat(readParam('phonepr'));
         const seeThrough = readParam('phonesee') !== '0';
-        const shadowEvery = Number.parseInt(readParam('phoneshadow'), 10);
-        const shadowSize = Number.parseInt(readParam('phoneshadowsize'), 10);
-        createJuxPhone(container, {
-            base: ASSET_BASE,
-            transparent: true,
-            floorShadow: false,
-            orbit: false,
-            idle: true,
-            view: backOut ? 'uprightBack' : 'upright',
-            zoom: Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 2.2 ? zoom : 1.3,
-            screenRaw: true,
-            pixelRatio: Number.isFinite(pixelRatio) && pixelRatio >= 0.75 && pixelRatio <= 3 ? pixelRatio : 2,
-            // When cast shadows are on they are full size and redrawn every frame
-            shadowSize: [512, 1024, 2048].includes(shadowSize) ? shadowSize : 2048,
-            shadowEvery: shadowEvery >= 1 && shadowEvery <= 4 ? shadowEvery : 1,
-            castShadows: readParam('phoneshadows') === '1' || (readParam('phoneshadows') !== '0' && window.innerWidth > 768),
-            onFrame,
-        }).then((created) => {
-            if (cancelled) {
-                created.dispose();
-                return;
-            }
+        // Take the shared phone (already loading or loaded) and put its box in this slot
+        const phone = warmJuxPhone();
+        phone.host.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%';
+        container.appendChild(phone.host);
+        phone.hooks.onFrame = onFrame;
+        phone.promise.then((created) => {
+            if (cancelled) return;
             viewer = created;
-            // Sized by the box, never by the canvas's own pixel size; up and down swipes stay with the page
-            created.renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;display:block;outline:none;touch-action:pan-y';
             created.setScreen(canvas, { live: false });
             screenDirty = true;
+            swayStart = lastFrame = performance.now();
             setStatus('ready');
         }).catch((error) => {
             if (cancelled) return;
@@ -271,7 +301,10 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             document.removeEventListener('visibilitychange', handleDocumentVisibility);
             sources.forEach((source) => { if (source instanceof HTMLImageElement) source.onload = null; });
             stats?.el?.remove();
-            viewer?.dispose();
+            // park the shared phone again; it is kept for the next slot, not rebuilt
+            if (phone.hooks.onFrame === onFrame) phone.hooks.onFrame = null;
+            phone.host.style.cssText = PARKED;
+            document.body.appendChild(phone.host);
         };
     }, [screenStyles]); // built once; service changes are read by the render loop
 
@@ -283,9 +316,19 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                 style={{ touchAction: 'pan-y', opacity: status === 'ready' ? 1 : 0, transition: 'opacity 500ms ease' }}
             />
 
+            {/* The still stays under the 3D and fades out as it fades in; with no still, a small wheel shows while loading */}
+            {poster && status !== 'failed' && (
+                <img
+                    src={poster}
+                    alt=""
+                    draggable={false}
+                    className="pointer-events-none absolute inset-0 z-[5] h-full w-full"
+                    style={{ opacity: status === 'ready' ? 0 : 1, transition: 'opacity 500ms ease 150ms' }}
+                />
+            )}
             {status !== 'ready' && (
                 <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center" role="status" aria-label="Loading the phone">
-                    {status === 'loading' && (
+                    {status === 'loading' && !poster && (
                         <span className="h-6 w-6 animate-spin rounded-full border-2 border-current border-t-transparent opacity-40" />
                     )}
                 </div>

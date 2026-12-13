@@ -105,6 +105,9 @@ const readStageParam = (name) => {
 // chunk only when the switch is in the address, so nothing changes for everyone else.
 const USE_JUX_PHONE = readStageParam('phone') === 'jux';
 const loadJuxPhone = () => import('../ui/JuxPhone3D');
+// A still of the new phone at rest (56 KB). It fills the slot from the first moment, so the section is never empty and there is no
+// load wheel; the live 3D fades in over it in the same pose. Made by jux-lab/phone-web/tools/poster.mjs.
+import juxPhonePoster from '../ui/juxPhone/poster.webp';
 const JuxPhone3D = lazy(loadJuxPhone);
 
 const STAGE_STEP_SVH = (() => {
@@ -517,12 +520,13 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     }, [shouldLoadPhoneMedia]);
 
     useEffect(() => {
-        const warm = () => { (USE_JUX_PHONE ? loadJuxPhone : loadWebGLPhone)().catch(() => {}); };
+        // ?phone=jux: once its code is in, the new phone starts loading in the background straight away (see warmJuxPhone)
+        const warm = () => { (USE_JUX_PHONE ? loadJuxPhone().then((m) => { m.warmJuxPhone(); }) : loadWebGLPhone()).catch(() => {}); };
         if ('requestIdleCallback' in window) {
-            const id = window.requestIdleCallback(warm, { timeout: 2500 });
+            const id = window.requestIdleCallback(warm, { timeout: USE_JUX_PHONE ? 800 : 2500 });
             return () => window.cancelIdleCallback(id);
         }
-        const id = window.setTimeout(warm, 1200);
+        const id = window.setTimeout(warm, USE_JUX_PHONE ? 400 : 1200);
         return () => window.clearTimeout(id);
     }, []);
 
@@ -1578,7 +1582,9 @@ function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback =
             style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
         >
             {/* Pre-load placeholder for layout stability */}
-            <div className="absolute inset-x-0 bottom-0 top-[60px] rounded-t-[60px] bg-black/5 animate-pulse" />
+            {USE_JUX_PHONE
+                ? <img src={juxPhonePoster} alt="" className="absolute inset-0 h-full w-full" draggable={false} />
+                : <div className="absolute inset-x-0 bottom-0 top-[60px] rounded-t-[60px] bg-black/5 animate-pulse" />}
         </div>
     );
 
@@ -1595,7 +1601,7 @@ function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback =
                 screenStyles={serviceScreenStyles}
                 suspendPlayback={suspendPlayback}
                 stepTurn={stepTurn}
-                {...(USE_JUX_PHONE ? { flipped } : {})}
+                {...(USE_JUX_PHONE ? { flipped, poster: juxPhonePoster } : {})}
                 className={className ? `relative ${className}` : 'relative'}
                 style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
             />

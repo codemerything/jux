@@ -58,6 +58,7 @@ export const DEFAULTS = {
   // lighter running for a busy page or a phone; the defaults are the full-quality studio settings
   shadowSize: 2048,                               // cast shadow map, pixels a side
   shadowEvery: 1,                                 // redraw the cast shadows every Nth frame (above 1 the shadows trail a turning phone: seen as flicker on phones)
+  aoSuffix: '',                                   // '_1k' loads the 1024 px shadow pictures (a third of the bytes): enough on a phone screen
   castShadows: true,                              // false = no cast shadow pass at all (also drops the light falloff across the phone)
   transmissionScale: 1,                           // resolution of the picture seen through the frost (1 = full)
 };
@@ -115,6 +116,22 @@ export async function createJuxPhone(container, options = {}) {
   p.onFrame = onFrame;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // Every file is asked for at once, before anything else is set up: on a phone the downloads and the model's decoding are most
+  // of the wait, and one after another they cost several seconds more. `timings` (ms from the start) is in stats for the readout.
+  const T0 = performance.now(), timings = {};
+  const mark = (k) => { timings[k] = Math.round(performance.now() - T0); };
+  const texLoader = new THREE.TextureLoader();
+  const draco = new DRACOLoader().setDecoderPath(p.base + 'draco/');
+  const quiet = (pr) => { pr.catch(() => {}); return pr; };                  // a failure is reported where the file is awaited, not as a stray rejection
+  const pHdr = quiet(p.env.source === 'hdri' ? new HDRLoader().loadAsync(p.base + 'textures/studio.hdr') : Promise.resolve(null));
+  const pInternals = quiet(texLoader.loadAsync(p.base + 'textures/internals.jpg'));
+  const pGltf = quiet(new GLTFLoader().setDRACOLoader(draco).loadAsync(p.base + 'models/jux-phone.glb'));
+  const pAo = fetch(p.base + 'models/jux-phone.json').then((r) => r.json()).catch(() => ({})).then(async (groups) => {
+    const tex = {};
+    await Promise.all(Object.keys(groups).map(async (g) => { try { tex[g] = await texLoader.loadAsync(p.base + 'textures/' + g + p.aoSuffix + '.jpg'); } catch { /* no picture: that group simply has no baked shadows */ } }));
+    return { groups, tex };
+  });
+
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !!p.transparent, powerPreference: 'high-performance' });
   renderer.debug.checkShaderErrors = import.meta.env.DEV;     // reading shader logs back blocks the page while the graphics card links them
   renderer.toneMapping = TONE[p.toneMapping];                  // the stills are graded with AgX
@@ -125,7 +142,7 @@ export async function createJuxPhone(container, options = {}) {
   const setBackground = () => { scene.background = p.transparent ? null : new THREE.Color(p.background); };
   setBackground();
   // light: the real Blender studio as an HDR picture ('hdri'), or the hand-built panels ('panels')
-  const hdr = p.env.source === 'hdri' ? await new HDRLoader().loadAsync(p.base + 'textures/studio.hdr') : null;
+  const hdr = await pHdr; mark('studio');
   const makeEnv = () => (hdr ? buildHdriEnv(renderer, hdr, { dimKey: p.env.dimKey }) : buildStudioEnv(renderer, p.env));
   let envRT = makeEnv();
   scene.environment = envRT.texture;
@@ -153,8 +170,7 @@ export async function createJuxPhone(container, options = {}) {
   const drawLed = () => { const key = p.led.pattern + clockText(); if (key !== ledDrawn) { led.draw(p.led.pattern, clockText()); ledDrawn = key; } };
   drawLed();
 
-  const texLoader = new THREE.TextureLoader();
-  const internalsMap = await texLoader.loadAsync(p.base + 'textures/internals.jpg');
+  const internalsMap = await pInternals;
   internalsMap.colorSpace = THREE.SRGBColorSpace; internalsMap.anisotropy = 8; internalsMap.flipY = false;   // glTF UVs run top down
   const mats = makeMaterials(p, led, internalsMap);
   // the glass over the lens and the dot matrix mirrors the studio; give it a dimmer copy of the room so a softbox can't white it out
@@ -167,8 +183,7 @@ export async function createJuxPhone(container, options = {}) {
   const dimGlass = () => { for (const [k, v] of Object.entries(GLASS_ENV)) { mats[k].envMap = (k === 'lens_glass_clear' ? envRT : envGlass || envRT).texture; mats[k].envMapIntensity = (envGlass ? v : v * 0.4) * p.env.intensity * (k === 'screen_glass' && !mats[k].toneMapped ? p.exposure * p.screenRawGlare : 1); } };
   dimGlass();
 
-  const draco = new DRACOLoader().setDecoderPath(p.base + 'draco/');
-  const gltf = await new GLTFLoader().setDRACOLoader(draco).loadAsync(p.base + 'models/jux-phone.glb');
+  const gltf = await pGltf; mark('model');
   draco.dispose();
   // Cast shadows. All the light comes from the studio picture, which cannot cast shadows, so the key softbox gets a shadow
   // map of its own (a light with no brightness) and every material takes that share of the room's light away where it is
@@ -217,11 +232,11 @@ export async function createJuxPhone(container, options = {}) {
   // Baked ambient occlusion pictures (export_web.py): which part uses which picture is listed in jux-phone.json. As an aoMap
   // the shadow takes away the room's light AND its reflections in seams, vents and screw wells, and leaves colours alone.
   const aoMats = {}, aoTex = {};
-  let aoGroups = {};
-  try { aoGroups = await (await fetch(p.base + 'models/jux-phone.json')).json(); } catch { aoGroups = {}; }
+  const { groups: aoGroups, tex: aoLoaded } = await pAo; mark('shadows');
   const aoOf = {};
   for (const [g, names] of Object.entries(aoGroups)) {
-    try { const t = await texLoader.loadAsync(p.base + 'textures/' + g + '.jpg'); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; aoTex[g] = t; for (const n of names) aoOf[n] = g; } catch { /* no picture: that group simply has no baked shadows */ }
+    const t = aoLoaded[g]; if (!t) continue;
+    t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; aoTex[g] = t; for (const n of names) aoOf[n] = g;
   }
   function withAO(name, g) {
     const key = name + '|' + g;
@@ -314,7 +329,9 @@ export async function createJuxPhone(container, options = {}) {
   }
   // link the shaders in the background where the browser can, so the first frame does not freeze the page
   resize();
+  mark('built');
   if (typeof renderer.compileAsync === 'function') await renderer.compileAsync(scene, camera).catch(() => {});
+  mark('ready');
   compiled = true; loop();
 
   // re-apply the tunable numbers (the sandbox's panel calls this)
@@ -368,5 +385,5 @@ export async function createJuxPhone(container, options = {}) {
     Object.values(mats).forEach((m) => m.dispose()); Object.values(aoMats).forEach((m) => m.dispose()); Object.values(aoTex).forEach((t) => t.dispose()); hdr?.dispose(); screenTex?.dispose(); led.texture.dispose(); internalsMap.dispose();
     renderer.dispose(); renderer.domElement.remove();
   }
-  return { params: p, update, rebuildEnv, setView, setScreen, touchScreen, setYaw, setSeeThroughVisible, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles) } };
+  return { params: p, update, rebuildEnv, setView, setScreen, touchScreen, setYaw, setSeeThroughVisible, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles), timings } };
 }
