@@ -1488,6 +1488,11 @@ const serviceScreenStyles = [
     { image: phoneSlideImages[1] ?? null, fitWidthTop: true },
 ];
 
+// ?phone=jux test: one video, not two. Sam (2026-12-13): "I don't want to have two videos in the phone when we're going through
+// sections. Use the second video for the 2nd and 3rd stop on the phone swipes. Having two videos is redundant they show similar
+// things." The second video (slide3) plays on through stops 2 and 3. The phone no longer uses the first (slide2); the preview gallery still lists every slide.
+const juxScreenStyles = [serviceScreenStyles[0], serviceScreenStyles[2], serviceScreenStyles[2], serviceScreenStyles[3]];
+
 const phoneServiceUtilityCards = {
     1: {
         primary: ['Architectural Renders', 'Concept Visualization', 'High-Resolution Output', 'Product Breakdowns', 'Multi-Angle Views'],
@@ -1598,7 +1603,7 @@ function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback =
         <Suspense fallback={placeholder}>
             <Phone3D
                 activeService={activeService}
-                screenStyles={serviceScreenStyles}
+                screenStyles={USE_JUX_PHONE ? juxScreenStyles : serviceScreenStyles}
                 suspendPlayback={suspendPlayback}
                 stepTurn={stepTurn}
                 {...(USE_JUX_PHONE ? { flipped, poster: juxPhonePoster } : {})}

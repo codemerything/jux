@@ -88,6 +88,8 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
     live.current.flipped = flipped;
     const turnRef = useRef({ service: null, startedAt: -Infinity, direction: 1 });
     const syncVideosRef = useRef(() => {});
+    // Two stops may share one video: it gets one <video> element (the first stop's), which plays on across both
+    const videoOwner = screenStyles.map((item, index) => (item.video ? screenStyles.findIndex((other) => other.video === item.video) : index));
 
     syncVideosRef.current = () => {
         const { activeService: service, suspendPlayback: suspended, isVisible } = live.current;
@@ -95,7 +97,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         videoRefs.current.forEach((video, index) => {
             if (!video) return;
             // Only the active screen's video decodes, and only while the phone is on (or near) screen
-            if (isVisible && !suspended && !document.hidden && index === activeIndex) {
+            if (isVisible && !suspended && !document.hidden && index === videoOwner[activeIndex]) {
                 video.play().catch(() => {});
             } else {
                 video.pause();
@@ -139,7 +141,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                 image.src = item.image;
                 return image;
             }
-            return item.video ? videoRefs.current[index] ?? null : null;
+            return item.video ? videoRefs.current[videoOwner[index]] ?? null : null;
         });
         const drawCover = (source, alpha) => {
             if (!source) return false;
@@ -161,7 +163,9 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         let direct = null;
         const drawScreen = (now) => {
             const wanted = Math.max(0, live.current.activeService - 1);
-            if (wanted !== shown) {
+            if (wanted !== shown && sources[wanted] === sources[shown]) {
+                shown = wanted;                              // the same picture or video on both stops: nothing to fade, it just carries on
+            } else if (wanted !== shown) {
                 previous = shown;
                 shown = wanted;
                 fadeStart = now;
@@ -347,7 +351,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             {/* Hidden video store for the screen */}
             <div className="hidden">
                 {screenStyles.map((item, i) => (
-                    item.video ? (
+                    item.video && videoOwner[i] === i ? (
                         <video
                             key={i}
                             ref={(el) => { videoRefs.current[i] = el; }}
