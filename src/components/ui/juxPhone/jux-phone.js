@@ -375,6 +375,8 @@ export async function createJuxPhone(container, options = {}) {
     screenTex?.dispose();
     screenTex = source instanceof HTMLVideoElement ? new THREE.VideoTexture(source) : new THREE.CanvasTexture(source);
     screenTex.colorSpace = THREE.SRGBColorSpace; screenTex.flipY = false; screenTex.anisotropy = 8;
+    // a video texture otherwise stays empty (black) until the video presents its next frame: take the frame it already has
+    if (source instanceof HTMLVideoElement && source.readyState >= 2) screenTex.needsUpdate = true;
     if (aspect > 0) {                                        // fill the 69 x 148 screen and crop the overflow, like CSS object-fit: cover
       const rx = Math.min(1, (69 / 148) / aspect), ry = Math.min(1, aspect / (69 / 148));
       screenTex.repeat.set(rx, ry); screenTex.offset.set((1 - rx) / 2, (1 - ry) / 2);

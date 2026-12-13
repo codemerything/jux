@@ -143,22 +143,43 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             }
             return item.video ? videoRefs.current[videoOwner[index]] ?? null : null;
         });
-        const drawCover = (source, alpha) => {
-            if (!source) return false;
-            const isVideo = source instanceof HTMLVideoElement;
-            const w = isVideo ? source.videoWidth : source.naturalWidth;
-            const h = isVideo ? source.videoHeight : source.naturalHeight;
-            if (!w || !h || (isVideo && source.readyState < 2)) return false;
+        // A video stop may come with a start frame (its first frame as a picture): it stands in until the video has a frame
+        const starts = screenStyles.map((item) => {
+            if (!item.video || !item.poster) return null;
+            const image = new Image();
+            image.decoding = 'async';
+            image.onload = () => { screenDirty = true; };
+            image.src = item.poster;
+            return image;
+        });
+        const videoReady = (video) => video.readyState >= 2 && video.videoWidth > 0;
+        // What can be drawn for a stop right now: its picture, its video's current frame, or the video's start frame. null = nothing yet
+        const pick = (index) => {
+            const source = sources[index];
+            if (!source) return null;
+            if (source instanceof HTMLVideoElement) {
+                if (videoReady(source)) return source;
+                const start = starts[index];
+                return start && start.complete && start.naturalWidth ? start : null;
+            }
+            return source.complete && source.naturalWidth ? source : null;
+        };
+        const drawCover = (drawable, alpha) => {
+            if (!drawable) return;
+            const isVideo = drawable instanceof HTMLVideoElement;
+            const w = isVideo ? drawable.videoWidth : drawable.naturalWidth;
+            const h = isVideo ? drawable.videoHeight : drawable.naturalHeight;
             const scale = Math.max(SCREEN_W / w, SCREEN_H / h);
             ctx.globalAlpha = alpha;
-            ctx.drawImage(source, (SCREEN_W - w * scale) / 2, (SCREEN_H - h * scale) / 2, w * scale, h * scale);
+            ctx.drawImage(drawable, (SCREEN_W - w * scale) / 2, (SCREEN_H - h * scale) / 2, w * scale, h * scale);
             ctx.globalAlpha = 1;
-            return true;
         };
         let shown = Math.max(0, live.current.activeService - 1);
         let previous = shown;
         let fadeStart = -Infinity;
-        // What the phone's screen is showing: the canvas (still pictures and cross-fades), or one video directly.
+        let waiting = true;                          // the stop changed (or the phone just appeared) and nothing of the new one has been drawn yet
+        let drawnWith = null;                        // what the canvas last showed for this stop
+        // What the phone's screen is showing: the canvas (still pictures, start frames and cross-fades), or one video directly.
         // A playing video goes straight to the graphics card; copying it through the canvas every frame is slow on phones.
         let direct = null;
         const drawScreen = (now) => {
@@ -168,26 +189,31 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             } else if (wanted !== shown) {
                 previous = shown;
                 shown = wanted;
+                waiting = true;
+            }
+            const current = pick(shown);
+            if (waiting) {
+                if (!current) return;                        // nothing of the new stop is ready: the screen keeps what it shows, never black
+                waiting = false;
                 fadeStart = now;
                 screenDirty = true;
             }
             const fade = Math.min(1, (now - fadeStart) / 350);
             const source = sources[shown];
-            const isVideo = source instanceof HTMLVideoElement;
-            if (fade >= 1 && isVideo && source.readyState >= 2 && source.videoWidth) {
-                if (direct !== source) {
+            if (fade >= 1 && source instanceof HTMLVideoElement && videoReady(source)) {
+                if (direct !== source) {                     // hand the screen to the video itself (its start frame is the same picture)
                     viewer.setScreen(source, { aspect: source.videoWidth / source.videoHeight });
                     direct = source;
                 }
                 return;
             }
-            if (!screenDirty && fade >= 1) return;
+            if (!screenDirty && fade >= 1 && current === drawnWith) return;
             ctx.fillStyle = '#000';
             ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
-            if (fade < 1) drawCover(sources[previous], 1);
-            const drawn = drawCover(source, fade * fade * (3 - 2 * fade));
-            // keep trying until the picture or the first video frame has arrived
-            screenDirty = fade < 1 || !drawn;
+            if (fade < 1) drawCover(pick(previous), 1);
+            drawCover(current, fade * fade * (3 - 2 * fade));
+            drawnWith = current;
+            screenDirty = fade < 1;
             if (direct) {
                 viewer.setScreen(canvas, { live: false });
                 direct = null;
@@ -314,6 +340,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             visibilityObserver.disconnect();
             document.removeEventListener('visibilitychange', handleDocumentVisibility);
             sources.forEach((source) => { if (source instanceof HTMLImageElement) source.onload = null; });
+            starts.forEach((start) => { if (start) start.onload = null; });
             stats?.el?.remove();
             // park the shared phone again; it is kept for the next slot, not rebuilt
             if (phone.hooks.onFrame === onFrame) phone.hooks.onFrame = null;
@@ -357,6 +384,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                             ref={(el) => { videoRefs.current[i] = el; }}
                             src={item.video}
                             crossOrigin="anonymous"
+                            preload="auto"
                             playsInline
                             loop
                             muted

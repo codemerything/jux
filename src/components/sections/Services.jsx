@@ -108,6 +108,9 @@ const loadJuxPhone = () => import('../ui/JuxPhone3D');
 // A still of the new phone at rest (56 KB). It fills the slot from the first moment, so the section is never empty and there is no
 // load wheel; the live 3D fades in over it in the same pose. Made by jux-lab/phone-web/tools/poster.mjs.
 import juxPhonePoster from '../ui/juxPhone/poster.webp';
+// The first frame of the phone's video (slide3), shown on its screen the moment a video stop is reached, until the video itself
+// has a frame. Sam (2026-12-13): "The video flickers in the phone before it loads. Do we need a start frame?"
+import juxVideoStart from '../ui/juxPhone/slide3-start.webp';
 const JuxPhone3D = lazy(loadJuxPhone);
 
 const STAGE_STEP_SVH = (() => {
@@ -1491,7 +1494,8 @@ const serviceScreenStyles = [
 // ?phone=jux test: one video, not two. Sam (2026-12-13): "I don't want to have two videos in the phone when we're going through
 // sections. Use the second video for the 2nd and 3rd stop on the phone swipes. Having two videos is redundant they show similar
 // things." The second video (slide3) plays on through stops 2 and 3. The phone no longer uses the first (slide2); the preview gallery still lists every slide.
-const juxScreenStyles = [serviceScreenStyles[0], serviceScreenStyles[2], serviceScreenStyles[2], serviceScreenStyles[3]];
+const juxVideoStop = { ...serviceScreenStyles[2], poster: juxVideoStart };
+const juxScreenStyles = [serviceScreenStyles[0], juxVideoStop, juxVideoStop, serviceScreenStyles[3]];
 
 const phoneServiceUtilityCards = {
     1: {
