@@ -53,6 +53,12 @@ export const DEFAULTS = {
   zoom: 1,                                        // how close the camera sits (1 = the studio framing)
   view: 'hero',                                   // the pose it starts in
   onFrame: null,                                  // called before every frame is drawn
+  screenRaw: false,                               // true = screen content keeps its own colours (no film response on the screen glass)
+  screenRawGlare: 0.2,                            // with screenRaw: how much of the room still reflects in the screen (a bright room greys the blacks)
+  // lighter running for a busy page or a phone; the defaults are the full-quality studio settings
+  shadowSize: 2048,                               // cast shadow map, pixels a side
+  shadowEvery: 1,                                 // redraw the cast shadows every Nth frame
+  transmissionScale: 1,                           // resolution of the picture seen through the frost (1 = full)
 };
 
 // Blender XYZ eulers (degrees) for the phone, the same poses the still renders use
@@ -155,7 +161,7 @@ export async function createJuxPhone(container, options = {}) {
   // glossy things still sit in the room but never mirror the softbox as a white sheet when they turn to face it.
   const GLASS_ENV = { lens_glass_clear: 0.32, lens_inner: 1.2, smoked_glass: 0.7, screen_glass: 0.8, frost_shell: 1.0 };
   let envGlass = hdr ? buildHdriEnv(renderer, hdr, { dimKey: p.env.glassKey }) : null;
-  const dimGlass = () => { for (const [k, v] of Object.entries(GLASS_ENV)) { mats[k].envMap = (k === 'lens_glass_clear' ? envRT : envGlass || envRT).texture; mats[k].envMapIntensity = (envGlass ? v : v * 0.4) * p.env.intensity; } };
+  const dimGlass = () => { for (const [k, v] of Object.entries(GLASS_ENV)) { mats[k].envMap = (k === 'lens_glass_clear' ? envRT : envGlass || envRT).texture; mats[k].envMapIntensity = (envGlass ? v : v * 0.4) * p.env.intensity * (k === 'screen_glass' && !mats[k].toneMapped ? p.exposure * p.screenRawGlare : 1); } };
   dimGlass();
 
   const draco = new DRACOLoader().setDecoderPath(p.base + 'draco/');
@@ -165,9 +171,11 @@ export async function createJuxPhone(container, options = {}) {
   // map of its own (a light with no brightness) and every material takes that share of the room's light away where it is
   // blocked. Parts then shade each other: the camera turret onto its deck, the plates onto the frost and the board inside.
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.VSMShadowMap;
+  if (p.shadowEvery > 1) renderer.shadowMap.autoUpdate = false;
+  renderer.transmissionResolutionScale = p.transmissionScale;
   const keyLight = new THREE.DirectionalLight(0xffffff, 0);
   keyLight.position.set(-0.50, -0.30, 0.50); keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048); keyLight.shadow.radius = 9; keyLight.shadow.blurSamples = 20;
+  keyLight.shadow.mapSize.set(p.shadowSize, p.shadowSize); keyLight.shadow.radius = 9 * p.shadowSize / 2048; keyLight.shadow.blurSamples = 20;
   keyLight.shadow.bias = -0.0002; keyLight.shadow.normalBias = 0.0004;
   Object.assign(keyLight.shadow.camera, { left: -0.105, right: 0.105, top: 0.105, bottom: -0.105, near: 0.4, far: 1.2 });
   scene.add(keyLight); scene.add(keyLight.target);
@@ -272,7 +280,7 @@ export async function createJuxPhone(container, options = {}) {
   }
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
 
-  let visible = true, raf = 0, disposed = false, compiled = false;
+  let visible = true, raf = 0, disposed = false, compiled = false, frameN = 0;
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) loop(); }); io.observe(container);
   const onVis = () => { if (!document.hidden) loop(); };
   document.addEventListener('visibilitychange', onVis);
@@ -291,6 +299,7 @@ export async function createJuxPhone(container, options = {}) {
     if (p.led.liveClock) drawLed();
     if (screenLive && screenTex) screenTex.needsUpdate = true;
     controls?.update();
+    if (p.shadowEvery > 1 && frameN++ % p.shadowEvery === 0) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   }
   function loop() {
@@ -318,15 +327,32 @@ export async function createJuxPhone(container, options = {}) {
   }
   // Front screen content: any canvas, video or image. live = it changes every frame.
   let screenTex = null, screenLive = false;
-  function setScreen(source, { live = true } = {}) {
+  function setScreen(source, { live = true, aspect = 0 } = {}) {
     screenTex?.dispose();
     screenTex = source instanceof HTMLVideoElement ? new THREE.VideoTexture(source) : new THREE.CanvasTexture(source);
     screenTex.colorSpace = THREE.SRGBColorSpace; screenTex.flipY = false; screenTex.anisotropy = 8;
+    if (aspect > 0) {                                        // fill the 69 x 148 screen and crop the overflow, like CSS object-fit: cover
+      const rx = Math.min(1, (69 / 148) / aspect), ry = Math.min(1, aspect / (69 / 148));
+      screenTex.repeat.set(rx, ry); screenTex.offset.set((1 - rx) / 2, (1 - ry) / 2);
+    }
     screenLive = live && !(source instanceof HTMLVideoElement);
-    const m = mats.screen_glass; m.emissiveMap = screenTex; m.emissive.set(0xffffff); m.emissiveIntensity = p.screenBrightness; m.needsUpdate = true;
+    const m = mats.screen_glass, had = !!m.emissiveMap, mapped = m.toneMapped, wasVideo = !!m.emissiveMap?.isVideoTexture;
+    m.emissiveMap = screenTex; m.emissive.set(0xffffff);
+    // raw: the picture's own colours, as CSS would show them. The film response is skipped for this one material, so its
+    // reflections are scaled by the exposure here instead.
+    m.toneMapped = !p.screenRaw; m.emissiveIntensity = p.screenRaw ? 1 : p.screenBrightness; dimGlass();
+    // a new shader only when the kind of source changes (a video is decoded differently from a picture), not on every swap
+    if (!had || mapped !== m.toneMapped || wasVideo !== !!screenTex.isVideoTexture) m.needsUpdate = true;
   }
   const touchScreen = () => { if (screenTex) screenTex.needsUpdate = true; };            // the screen's canvas was redrawn (for live: false)
   const setYaw = (a) => { yawG.rotation.z = a; };
+  // The frosted shell is what makes the renderer draw the scene twice (once to see through it). When the page knows the back is
+  // turned away it can switch the shell off and save that whole pass; nothing visible changes from the screen side.
+  let frostMeshes = null;
+  function setFrostVisible(on) {
+    if (!frostMeshes) { frostMeshes = []; scene.traverse((o) => { if (o.isMesh && o.material === mats.frost_shell) frostMeshes.push(o); }); }
+    for (const o of frostMeshes) o.visible = on;
+  }
   function rebuildEnv() { const old = envRT, oldG = envGlass; envRT = makeEnv(); if (hdr) envGlass = buildHdriEnv(renderer, hdr, { dimKey: p.env.glassKey }); scene.environment = envRT.texture; dimGlass(); old.dispose(); oldG?.dispose(); }
 
   function dispose() {
@@ -336,5 +362,5 @@ export async function createJuxPhone(container, options = {}) {
     Object.values(mats).forEach((m) => m.dispose()); Object.values(aoMats).forEach((m) => m.dispose()); Object.values(aoTex).forEach((t) => t.dispose()); hdr?.dispose(); screenTex?.dispose(); led.texture.dispose(); internalsMap.dispose();
     renderer.dispose(); renderer.domElement.remove();
   }
-  return { params: p, update, rebuildEnv, setView, setScreen, touchScreen, setYaw, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles) } };
+  return { params: p, update, rebuildEnv, setView, setScreen, touchScreen, setYaw, setFrostVisible, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles) } };
 }

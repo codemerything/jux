@@ -4,7 +4,8 @@ import { createJuxPhone } from './juxPhone/jux-phone.js';
 // The Jux phone model in the browser (built and tuned in jux-lab/phone-web). A drop-in for WebGLPhone: same props.
 // Hidden behind ?phone=jux on the home page while it is being tested; nothing loads it otherwise.
 // Its model, textures and decoder are the static files already on the site under /lab/phone/.
-// Tuning from the URL on a real device: ?phonezoom=1.3 (how big it sits), ?phoneside=back (which side faces out).
+// Tuning from the URL on a real device: ?phonezoom=1.3 (how big it sits), ?phoneside=back (which side faces out),
+// ?phonepr=1.5 (pixel ratio cap), ?phonestats=1 (frames a second readout, bottom left).
 const ASSET_BASE = '/lab/phone/';
 const SCREEN_W = 690;
 const SCREEN_H = 1480; // the screen opening is 69 x 148 mm
@@ -17,12 +18,13 @@ const readParam = (name) => {
     }
 };
 
-export default function JuxPhone3D({ activeService, screenStyles, suspendPlayback, stepTurn = false, className = '', style = {} }) {
+export default function JuxPhone3D({ activeService, screenStyles, suspendPlayback, stepTurn = false, flipped = false, className = '', style = {} }) {
     const containerRef = useRef(null);
     const videoRefs = useRef([]);
     const [status, setStatus] = useState('loading'); // loading | ready | failed
     // Latest props and on-screen state, read by the render loop without re-running the scene effect
-    const live = useRef({ activeService, suspendPlayback, stepTurn, isVisible: false });
+    const live = useRef({ activeService, suspendPlayback, stepTurn, flipped, isVisible: false });
+    live.current.flipped = flipped;
     const turnRef = useRef({ service: null, startedAt: -Infinity, direction: 1 });
     const syncVideosRef = useRef(() => {});
 
@@ -93,24 +95,39 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         let shown = Math.max(0, live.current.activeService - 1);
         let previous = shown;
         let fadeStart = -Infinity;
+        // What the phone's screen is showing: the canvas (still pictures and cross-fades), or one video directly.
+        // A playing video goes straight to the graphics card; copying it through the canvas every frame is slow on phones.
+        let direct = null;
         const drawScreen = (now) => {
             const wanted = Math.max(0, live.current.activeService - 1);
             if (wanted !== shown) {
                 previous = shown;
                 shown = wanted;
                 fadeStart = now;
+                screenDirty = true;
             }
             const fade = Math.min(1, (now - fadeStart) / 350);
             const source = sources[shown];
-            const playing = source instanceof HTMLVideoElement && !source.paused;
-            if (!screenDirty && fade >= 1 && !playing) return false;
+            const isVideo = source instanceof HTMLVideoElement;
+            if (fade >= 1 && isVideo && source.readyState >= 2 && source.videoWidth) {
+                if (direct !== source) {
+                    viewer.setScreen(source, { aspect: source.videoWidth / source.videoHeight });
+                    direct = source;
+                }
+                return;
+            }
+            if (!screenDirty && fade >= 1) return;
             ctx.fillStyle = '#000';
             ctx.fillRect(0, 0, SCREEN_W, SCREEN_H);
             if (fade < 1) drawCover(sources[previous], 1);
             const drawn = drawCover(source, fade * fade * (3 - 2 * fade));
             // keep trying until the picture or the first video frame has arrived
             screenDirty = fade < 1 || !drawn;
-            return true;
+            if (direct) {
+                viewer.setScreen(canvas, { live: false });
+                direct = null;
+            }
+            viewer.touchScreen();
         };
 
         // --- Turning: the same behaviour as the current phone ---
@@ -122,7 +139,14 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         let dragging = false;
         let lastX = 0;
         let lastFrame = performance.now();
+        // Phones: the flip button turns it round to its back (a timed, eased move) and back again.
+        // ?phoneback=-0.45 sets the resting angle of the back view, in radians past straight-on.
+        const backAngle = Number.parseFloat(readParam('phoneback'));
+        const BACK_YAW = Math.PI + (Number.isFinite(backAngle) && Math.abs(backAngle) <= 1.2 ? backAngle : -0.45);
+        let flip = live.current.flipped ? 1 : 0;
+        const stats = readParam('phonestats') === '1' ? { el: null, n: 0, t: performance.now(), worst: 0 } : null;
         const onFrame = () => {
+            if (!viewer) return;
             const now = performance.now();
             const dt = Math.min(100, now - lastFrame);
             lastFrame = now;
@@ -136,13 +160,37 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                     const back = Math.max(0, (turnT - 0.22) / 0.78);
                     step = turn.direction * 0.3 * (1 - Math.pow(1 - out, 3)) * (1 - back * back * (3 - 2 * back));
                 }
-                yaw = (reduceMotion ? 0 : Math.sin(now * 0.0004) * 0.5) + step;
+                const target = live.current.flipped ? 1 : 0;
+                if (flip !== target) flip = reduceMotion ? target : Math.max(0, Math.min(1, flip + (target ? 1 : -1) * (dt / 1100)));
+                const eased = flip * flip * (3 - 2 * flip);
+                // the back view sways less, so it stays on its good angle
+                const sway = reduceMotion ? 0 : Math.sin(now * 0.0004) * (0.5 - 0.3 * eased);
+                yaw = eased * BACK_YAW + sway + step * (1 - eased);
             } else {
                 if (!dragging && !reduceMotion) spin += (dt / 1000) * ((Math.PI * 2) / 50);
                 yaw = spin;
             }
-            viewer?.setYaw(yaw);
-            if (drawScreen(now)) viewer?.touchScreen();
+            viewer.setYaw(yaw);
+            // Screen side towards the camera: the frosted back cannot be seen, so its see-through pass is skipped
+            viewer.setFrostVisible(backOut ? Math.cos(yaw) > -0.25 : Math.cos(yaw) < 0.25);
+            drawScreen(now);
+            if (stats) {
+                stats.n += 1;
+                if (dt < 1500) stats.worst = Math.max(stats.worst, dt);
+                if (now - stats.t >= 1000) {
+                    if (!stats.el) {
+                        stats.el = document.createElement('div');
+                        stats.el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:9999;padding:4px 8px;border-radius:6px;'
+                            + 'background:rgba(0,0,0,0.78);color:#fff;font:11px/1.35 Menlo,Consolas,monospace;white-space:pre;pointer-events:none';
+                        document.body.appendChild(stats.el);
+                    }
+                    const c = viewer.renderer.domElement;
+                    stats.el.textContent = `phone ${(stats.n * 1000 / (now - stats.t)).toFixed(0)} fps  slowest ${stats.worst.toFixed(0)} ms\n${c.width}x${c.height}  ${direct ? 'video' : 'picture'}`;
+                    stats.n = 0;
+                    stats.t = now;
+                    stats.worst = 0;
+                }
+            }
         };
 
         const onPointerDown = (event) => {
@@ -173,6 +221,8 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         document.addEventListener('visibilitychange', handleDocumentVisibility);
 
         const zoom = Number.parseFloat(readParam('phonezoom'));
+        const pixelRatio = Number.parseFloat(readParam('phonepr'));
+        const narrow = window.innerWidth <= 768;
         createJuxPhone(container, {
             base: ASSET_BASE,
             transparent: true,
@@ -181,6 +231,11 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             idle: true,
             view: backOut ? 'uprightBack' : 'upright',
             zoom: Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 2.2 ? zoom : 1.3,
+            screenRaw: true,
+            pixelRatio: Number.isFinite(pixelRatio) && pixelRatio >= 0.75 && pixelRatio <= 3 ? pixelRatio : 2,
+            // Phones: a smaller shadow map redrawn every other frame; the phone only sways, so it reads the same
+            shadowSize: narrow ? 1024 : 2048,
+            shadowEvery: narrow ? 2 : 1,
             onFrame,
         }).then((created) => {
             if (cancelled) {
@@ -208,6 +263,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             visibilityObserver.disconnect();
             document.removeEventListener('visibilitychange', handleDocumentVisibility);
             sources.forEach((source) => { if (source instanceof HTMLImageElement) source.onload = null; });
+            stats?.el?.remove();
             viewer?.dispose();
         };
     }, [screenStyles]); // built once; service changes are read by the render loop

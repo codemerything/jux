@@ -391,8 +391,27 @@ function PhonePreviewButton({ onClick, className = '', compact = false }) {
     );
 }
 
+// ?phone=jux test only: turns the new phone round to show its back, and back again
+function PhoneFlipButton({ pressed, onClick }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            aria-pressed={pressed}
+            aria-label={pressed ? 'Turn the phone to its screen' : 'Turn the phone to its back'}
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white/92 text-gray-700 shadow-[0_16px_40px_rgba(15,23,42,0.12)] backdrop-blur-md transition-colors duration-300 hover:border-gray-300 hover:bg-white hover:text-gray-900"
+        >
+            <svg viewBox="0 0 20 20" className="h-[1.1rem] w-[1.1rem]" fill="none" aria-hidden="true">
+                <path d="M3.5 8.2A6.6 6.6 0 0 1 15.6 6.6M16.5 11.8A6.6 6.6 0 0 1 4.4 13.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <path d="M15.9 3.4v3.4h-3.4M4.1 16.6v-3.4h3.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+        </button>
+    );
+}
+
 export default function Services({ isPreviewOpen = false, onOpenPreview, onClosePreview }) {
     const [activeService, setActiveService] = useState(1);
+    const [phoneFlipped, setPhoneFlipped] = useState(false);
     const [shouldLoadPhoneMedia, setShouldLoadPhoneMedia] = useState(false);
     const [previewBounds, setPreviewBounds] = useState(null);
     const phoneSlot = usePhoneSlot();
@@ -1410,11 +1429,17 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                             activeService={activeService}
                                             shouldLoadMedia={shouldLoadPhoneMedia}
                                             suspendPlayback={isPreviewOpen}
+                                            flipped={phoneFlipped}
                                             className="w-full"
                                         />
                                     )}
                                 </div>
                             </div>
+                            {USE_JUX_PHONE && (
+                                <div className="pointer-events-auto absolute bottom-[168px] right-4 z-30">
+                                    <PhoneFlipButton pressed={phoneFlipped} onClick={() => setPhoneFlipped((value) => !value)} />
+                                </div>
+                            )}
                             <div className="pointer-events-auto absolute bottom-[114px] right-4 z-30">
                                 <PhonePreviewButton onClick={handleOpenPhonePreview} compact />
                             </div>
@@ -1546,7 +1571,7 @@ function ProgramMark({ label }) {
     );
 }
 
-function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback = false, stepTurn = false, className = '' }) {
+function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback = false, stepTurn = false, flipped = false, className = '' }) {
     const placeholder = (
         <div
             className={className ? `relative ${className}` : 'relative'}
@@ -1570,6 +1595,7 @@ function PhoneMockup({ activeService, shouldLoadMedia = false, suspendPlayback =
                 screenStyles={serviceScreenStyles}
                 suspendPlayback={suspendPlayback}
                 stepTurn={stepTurn}
+                {...(USE_JUX_PHONE ? { flipped } : {})}
                 className={className ? `relative ${className}` : 'relative'}
                 style={className ? { aspectRatio: '523 / 794' } : { width: '523px', height: '794px' }}
             />
