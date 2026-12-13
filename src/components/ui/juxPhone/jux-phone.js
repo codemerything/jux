@@ -54,7 +54,12 @@ export const DEFAULTS = {
   view: 'hero',                                   // the pose it starts in
   onFrame: null,                                  // called before every frame is drawn
   screenRaw: false,                               // true = screen content keeps its own colours (no film response on the screen glass)
-  screenRawGlare: 0.2,                            // with screenRaw: how much of the room still reflects in the screen (a bright room greys the blacks)
+  screenRawGlare: 0.12,                           // with screenRaw: how much of the room still reflects in the screen (a bright room greys the blacks)
+  // with screenRaw the glass is satin, not a mirror. Sam (2026-12-13): "there's still a one frame flicker on the screen when it
+  // rotates like it's catching a reflected light". Measured with tools/glaretest.mjs: as a mirror (roughness 0.05 + clear coat)
+  // the whole screen jumped by 17/255 between neighbouring angles when it passed the key softbox, 0.85 to 0.95 rad into the turn,
+  // one or two frames of the flip. Satin spreads that reflection into a slow, even veil.
+  screenRawRough: 0.45,
   // lighter running for a busy page or a phone; the defaults are the full-quality studio settings
   shadowSize: 2048,                               // cast shadow map, pixels a side
   shadowEvery: 1,                                 // redraw the cast shadows every Nth frame (above 1 the shadows trail a turning phone: seen as flicker on phones)
@@ -380,8 +385,10 @@ export async function createJuxPhone(container, options = {}) {
     // raw: the picture's own colours, as CSS would show them. The film response is skipped for this one material, so its
     // reflections are scaled by the exposure here instead.
     m.toneMapped = !p.screenRaw; m.emissiveIntensity = p.screenRaw ? 1 : p.screenBrightness; dimGlass();
+    const coat = p.screenRaw ? 0 : 1, wasCoat = m.clearcoat;
+    m.clearcoat = coat; m.roughness = p.screenRaw ? p.screenRawRough : 0.05;
     // a new shader only when the kind of source changes (a video is decoded differently from a picture), not on every swap
-    if (!had || mapped !== m.toneMapped || wasVideo !== !!screenTex.isVideoTexture) m.needsUpdate = true;
+    if (!had || mapped !== m.toneMapped || wasCoat !== coat || wasVideo !== !!screenTex.isVideoTexture) m.needsUpdate = true;
   }
   const touchScreen = () => { if (screenTex) screenTex.needsUpdate = true; };            // the screen's canvas was redrawn (for live: false)
   const setYaw = (a) => { yawG.rotation.z = a; };
