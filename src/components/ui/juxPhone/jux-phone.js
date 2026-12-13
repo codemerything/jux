@@ -58,9 +58,13 @@ export const DEFAULTS = {
   // lighter running for a busy page or a phone; the defaults are the full-quality studio settings
   shadowSize: 2048,                               // cast shadow map, pixels a side
   shadowEvery: 1,                                 // redraw the cast shadows every Nth frame (above 1 the shadows trail a turning phone: seen as flicker on phones)
+  modelSuffix: '',                                // '-lite' loads jux-phone-lite.glb: the armour at half the triangles, for phones (use aoSuffix '_lite' with it)
   aoSuffix: '',                                   // '_1k' loads the 1024 px shadow pictures (a third of the bytes): enough on a phone screen
   castShadows: true,                              // false = no cast shadow pass at all (also drops the light falloff across the phone)
   transmissionScale: 1,                           // resolution of the picture seen through the frost (1 = full)
+  // true = the smoked glass over the dot matrix is a plain tinted pane instead of a see-through (transmission) material. The
+  // dots are then drawn directly, at full sharpness, whatever transmissionScale is; the pane keeps its tint and its reflection.
+  plainSmoke: false,
 };
 
 // Blender XYZ eulers (degrees) for the phone, the same poses the still renders use
@@ -125,8 +129,8 @@ export async function createJuxPhone(container, options = {}) {
   const quiet = (pr) => { pr.catch(() => {}); return pr; };                  // a failure is reported where the file is awaited, not as a stray rejection
   const pHdr = quiet(p.env.source === 'hdri' ? new HDRLoader().loadAsync(p.base + 'textures/studio.hdr') : Promise.resolve(null));
   const pInternals = quiet(texLoader.loadAsync(p.base + 'textures/internals.jpg'));
-  const pGltf = quiet(new GLTFLoader().setDRACOLoader(draco).loadAsync(p.base + 'models/jux-phone.glb'));
-  const pAo = fetch(p.base + 'models/jux-phone.json').then((r) => r.json()).catch(() => ({})).then(async (groups) => {
+  const pGltf = quiet(new GLTFLoader().setDRACOLoader(draco).loadAsync(p.base + 'models/jux-phone' + p.modelSuffix + '.glb'));
+  const pAo = fetch(p.base + 'models/jux-phone' + p.modelSuffix + '.json').then((r) => r.json()).catch(() => ({})).then(async (groups) => {
     const tex = {};
     await Promise.all(Object.keys(groups).map(async (g) => { try { tex[g] = await texLoader.loadAsync(p.base + 'textures/' + g + p.aoSuffix + '.jpg'); } catch { /* no picture: that group simply has no baked shadows */ } }));
     return { groups, tex };
@@ -173,6 +177,15 @@ export async function createJuxPhone(container, options = {}) {
   const internalsMap = await pInternals;
   internalsMap.colorSpace = THREE.SRGBColorSpace; internalsMap.anisotropy = 8; internalsMap.flipY = false;   // glTF UVs run top down
   const mats = makeMaterials(p, led, internalsMap);
+  // The see-through smoked glass multiplies the light of the dots behind it by its 0.30 grey before the film response. The plain
+  // pane cannot do that (blending happens after the film response and would turn the dots grey), so the tint is applied at the
+  // source instead: the dots are lit at 0.30 of their strength, and the pane only adds the glass's reflection on top.
+  const SMOKE_PASS = 0.30, ledGain = p.plainSmoke ? SMOKE_PASS : 1;
+  if (p.plainSmoke) {
+    mats.smoked_glass.dispose();
+    mats.smoked_glass = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.06, specularIntensity: 0.3, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    mats.led_substrate.emissiveIntensity = p.led.intensity * ledGain;
+  }
   // the glass over the lens and the dot matrix mirrors the studio; give it a dimmer copy of the room so a softbox can't white it out
   // With the real studio picture that copy is the same room with only its hottest pixels (the key softbox) held right back, so
   // glossy things still sit in the room but never mirror the softbox as a white sheet when they turn to face it.
@@ -331,6 +344,11 @@ export async function createJuxPhone(container, options = {}) {
   resize();
   mark('built');
   if (typeof renderer.compileAsync === 'function') await renderer.compileAsync(scene, camera).catch(() => {});
+  // One frame straight away, with everything showing, even if the phone is not on screen yet: it sends every mesh and picture
+  // to the graphics card and sets up the see-through buffer. Otherwise that work lands on the first frame the visitor sees, and
+  // again the first time the back turns into view (a stall in the middle of the turn).
+  await new Promise((r) => setTimeout(r, 0));
+  if (!disposed) renderer.render(scene, camera);
   mark('ready');
   compiled = true; loop();
 
@@ -343,7 +361,7 @@ export async function createJuxPhone(container, options = {}) {
     for (const m of [mats.putty_plastic, ...Object.entries(aoMats).filter(([k]) => k.startsWith('putty_plastic')).map(([, v]) => v)]) { m.roughness = p.plasticRoughness; m.sheen = p.plasticSheen; }
     for (const m of Object.values(aoMats)) m.aoMapIntensity = p.ao;
     uKeyShare.value = p.keyShadow; uNear.value = p.nearField; dome.uDome.value = p.lensDome;
-    mats.led_substrate.emissiveIntensity = p.led.intensity; drawLed();
+    mats.led_substrate.emissiveIntensity = p.led.intensity * ledGain; drawLed();
     mats.internals_art.color.setScalar(p.internals);
   }
   // Front screen content: any canvas, video or image. live = it changes every frame.

@@ -40,6 +40,8 @@ export function warmJuxPhone() {
     const pixelRatio = Number.parseFloat(readParam('phonepr'));
     const shadowEvery = Number.parseInt(readParam('phoneshadow'), 10);
     const shadowSize = Number.parseInt(readParam('phoneshadowsize'), 10);
+    const seeScale = Number.parseFloat(readParam('phonetrans'));
+    const lite = readParam('phonemodel') === 'lite' || (readParam('phonemodel') !== 'full' && narrow);
     shared = { host, hooks, viewer: null, promise: null };
     shared.promise = createJuxPhone(host, {
         base: ASSET_BASE,
@@ -51,8 +53,16 @@ export function warmJuxPhone() {
         zoom: Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 2.2 ? zoom : 1.3,
         screenRaw: true,
         pixelRatio: Number.isFinite(pixelRatio) && pixelRatio >= 0.75 && pixelRatio <= 3 ? pixelRatio : 2,
-        // Phones get the 1024 px shadow pictures: a third of the bytes of the 2048 ones
-        aoSuffix: narrow ? '_1k' : '',
+        // Phones get a lighter copy of the model (the armour at half the triangles) with its own 1024 px shadow pictures:
+        // less to download and about 40% less to draw every frame. ?phonemodel=full or =lite forces one or the other.
+        modelSuffix: lite ? '-lite' : '',
+        aoSuffix: lite ? '_lite' : '',
+        // Sam (2026-12-13): the turn "can drop to like 30 fps" on his phone. The back is the costly side: its see-through parts make
+        // the renderer draw the phone twice into a second buffer. On phones that buffer is half size (a quarter of the pixels);
+        // what is seen through the frost is blurred anyway. ?phonetrans=1 puts it back to full size for comparison.
+        transmissionScale: seeScale >= 0.25 && seeScale <= 1 ? seeScale : (narrow ? 0.5 : 1),
+        // with the half-size buffer the dot matrix would go soft behind its glass, so on phones the glass is a plain tinted pane
+        plainSmoke: readParam('phonesmoke') === 'plain' || (readParam('phonesmoke') !== 'glass' && narrow),
         // When cast shadows are on they are full size and redrawn every frame
         shadowSize: [512, 1024, 2048].includes(shadowSize) ? shadowSize : 2048,
         shadowEvery: shadowEvery >= 1 && shadowEvery <= 4 ? shadowEvery : 1,
