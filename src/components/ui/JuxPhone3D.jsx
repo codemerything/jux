@@ -6,7 +6,9 @@ import { createJuxPhone } from './juxPhone/jux-phone.js';
 // Its model, textures and decoder are the static files already on the site under /lab/phone/.
 // Tuning from the URL on a real device: ?phonezoom=1.3 (how big it sits), ?phoneside=back (which side faces out),
 // ?phonepr=1.5 (pixel ratio cap), ?phonestats=1 (frames a second readout, bottom left).
-// Finding a flicker on a device: ?phoneshadows=0 (no cast shadows), ?phonesee=0 (see-through parts stay off),
+// Cast shadows are off on phones: Sam's phone flickered with them and ran best with ?phoneshadows=0 (2026-12-12), so that is
+// the default below 768 px. ?phoneshadows=1 turns them on there, ?phoneshadows=0 turns them off on desktop too.
+// Also for testing on a device: ?phonesee=0 (see-through parts stay off),
 // ?phoneshadow=2 (shadows every 2nd frame), ?phoneshadowsize=1024.
 const ASSET_BASE = '/lab/phone/';
 const SCREEN_W = 690;
@@ -237,10 +239,10 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             zoom: Number.isFinite(zoom) && zoom >= 0.6 && zoom <= 2.2 ? zoom : 1.3,
             screenRaw: true,
             pixelRatio: Number.isFinite(pixelRatio) && pixelRatio >= 0.75 && pixelRatio <= 3 ? pixelRatio : 2,
-            // Cast shadows at full size, redrawn every frame: every other frame made the materials flicker on a real phone
+            // When cast shadows are on they are full size and redrawn every frame
             shadowSize: [512, 1024, 2048].includes(shadowSize) ? shadowSize : 2048,
             shadowEvery: shadowEvery >= 1 && shadowEvery <= 4 ? shadowEvery : 1,
-            castShadows: readParam('phoneshadows') !== '0',
+            castShadows: readParam('phoneshadows') === '1' || (readParam('phoneshadows') !== '0' && window.innerWidth > 768),
             onFrame,
         }).then((created) => {
             if (cancelled) {
