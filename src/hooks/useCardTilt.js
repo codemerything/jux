@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
 const HOLO_ENABLED = typeof window !== 'undefined'
-    && new URLSearchParams(window.location.search).get('cards') === 'holo';
+    && new URLSearchParams(window.location.search).get('cards') !== 'off';
 
 const clampNumber = (value, min, max) => Math.min(max, Math.max(min, value));
 
 const JUX_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 60 216 186" aria-hidden="true"><path fill="currentColor" d="M52.7,197.27c0-4.34-.18-8.85-.18-13.37h21.14c0,3.43,0,7.23.18,11.02.36,7.23,2.35,11.02,5.96,11.02,4.34,0,5.96-3.79,5.96-13.91v-103.88h22.04v104.06c0,25.47-9.4,33.96-27.46,33.96s-27.28-8.49-27.64-28.9Z"/><path fill="currentColor" d="M122.25,197.27v-109.12h22.04v107.85c0,7.23,2.17,11.2,6.32,11.2s6.32-3.97,6.32-11.2v-107.85h22.22v109.12c0,20.41-10.3,28.9-28.54,28.9s-28.36-8.49-28.36-28.9Z"/><path fill="currentColor" d="M186.93,223.65l14.63-72.8-12.11-62.69h23.49l5.24,46.79h.72l5.24-46.79h22.76l-12.83,62.69,15.18,72.8h-23.3l-8.31-57.45h-.72l-7.22,57.45h-22.76Z"/></svg>';
 
-// Phones (?cards=holo): tap a card and it is picked up out of the page, the way Bob's card works
+// Phones (on for everyone since 2026-12-13; ?cards=off turns it off): tap a card and it is picked up out of the page, the way Bob's card works
 // on the Elima Gate site. A copy of the card spins out over a dimmed page; a finger drags it round
 // on a spring, a flick spins it and it lands on the nearest face (the back carries the Jux mark).
 // Tap off the card, the close button or Escape puts it back. The page itself is never locked:
@@ -245,7 +245,7 @@ export function useCardTilt() {
 
         if (!wrapper || !card) return;
 
-        // Phones, behind ?cards=holo while it is judged on a real device: tapping a card picks it up
+        // Phones: tapping a card picks it up
         // (see attachPickupCard). In the page the cards stay still, so scrolling past them is calm.
         if (HOLO_ENABLED && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
             return attachPickupCard(wrapper, card);

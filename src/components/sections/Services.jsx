@@ -101,9 +101,9 @@ const readStageParam = (name) => {
     }
 };
 
-// Hidden test, ?phone=jux: the new Jux phone model in place of the current 3D phone. It loads as its own
-// chunk only when the switch is in the address, so nothing changes for everyone else.
-const USE_JUX_PHONE = readStageParam('phone') === 'jux';
+// The Jux phone model is the phone on the page (Sam, 2026-12-13). ?phone=old brings back the previous 3D phone for comparison;
+// each phone is its own chunk and only the one in use is downloaded.
+const USE_JUX_PHONE = readStageParam('phone') !== 'old';
 const loadJuxPhone = () => import('../ui/JuxPhone3D');
 // A still of the new phone at rest (56 KB). It fills the slot from the first moment, so the section is never empty and there is no
 // load wheel; the live 3D fades in over it in the same pose. Made by jux-lab/phone-web/tools/poster.mjs.
@@ -397,7 +397,7 @@ function PhonePreviewButton({ onClick, className = '', compact = false }) {
     );
 }
 
-// ?phone=jux test only: turns the new phone round to show its back, and back again
+// Phones: turns the Jux phone round to show its back, and back again
 function PhoneFlipButton({ pressed, onClick }) {
     return (
         <button
@@ -523,7 +523,9 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     }, [shouldLoadPhoneMedia]);
 
     useEffect(() => {
-        // ?phone=jux: once its code is in, the new phone starts loading in the background straight away (see warmJuxPhone)
+        // Between the phone and desktop layouts no phone is shown, so nothing is fetched ahead of time there
+        if (USE_JUX_PHONE && getPhoneSlot() === 'none') return undefined;
+        // Once its code is in, the phone starts loading in the background straight away (see warmJuxPhone)
         const warm = () => { (USE_JUX_PHONE ? loadJuxPhone().then((m) => { m.warmJuxPhone(); }) : loadWebGLPhone()).catch(() => {}); };
         if ('requestIdleCallback' in window) {
             const id = window.requestIdleCallback(warm, { timeout: USE_JUX_PHONE ? 800 : 2500 });
@@ -1491,7 +1493,7 @@ const serviceScreenStyles = [
     { image: phoneSlideImages[1] ?? null, fitWidthTop: true },
 ];
 
-// ?phone=jux test: one video, not two. Sam (2026-12-13): "I don't want to have two videos in the phone when we're going through
+// The Jux phone: one video, not two. Sam (2026-12-13): "I don't want to have two videos in the phone when we're going through
 // sections. Use the second video for the 2nd and 3rd stop on the phone swipes. Having two videos is redundant they show similar
 // things." The second video (slide3) plays on through stops 2 and 3. The phone no longer uses the first (slide2); the preview gallery still lists every slide.
 const juxVideoStop = { ...serviceScreenStyles[2], poster: juxVideoStart };

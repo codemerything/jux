@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createJuxPhone } from './juxPhone/jux-phone.js';
 
 // The Jux phone model in the browser (built and tuned in jux-lab/phone-web). A drop-in for WebGLPhone: same props.
-// Hidden behind ?phone=jux on the home page while it is being tested; nothing loads it otherwise.
+// The home page's phone since 2026-12-13 (?phone=old shows the previous one).
 // Its model, textures and decoder are the static files already on the site under /lab/phone/.
 // Tuning from the URL on a real device: ?phonezoom=1.3 (how big it sits), ?phoneside=back (which side faces out),
 // ?phonepr=1.5 (pixel ratio cap), ?phonestats=1 (frames a second readout, bottom left).
@@ -357,8 +357,8 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                 style={{ touchAction: 'pan-y', opacity: status === 'ready' ? 1 : 0, transition: 'opacity 500ms ease' }}
             />
 
-            {/* The still stays under the 3D and fades out as it fades in; with no still, a small wheel shows while loading */}
-            {poster && status !== 'failed' && (
+            {/* The still stays under the 3D and fades out as it fades in, and stays up if the 3D cannot start; with no still, a small wheel shows while loading */}
+            {poster && (
                 <img
                     src={poster}
                     alt=""
