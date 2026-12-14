@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createJuxPhone } from './juxPhone/jux-phone.js';
+import { afterBoot, bootDone, isBooting } from '../../boot';
 
 // The Jux phone model in the browser (built and tuned in jux-lab/phone-web). A drop-in for WebGLPhone: same props.
 // The home page's phone since 2026-12-13 (?phone=old shows the previous one).
@@ -46,6 +47,10 @@ const makeBreathe = () => {
     window.addEventListener('touchend', up, { passive: true });
     window.addEventListener('touchcancel', up, { passive: true });
     const breathe = async () => {
+        if (isBooting()) {                           // behind the loading screen: only let the screen draw, nobody can be scrolling
+            await new Promise((resolve) => { setTimeout(resolve, 0); });
+            return;
+        }
         const from = performance.now();
         do {
             // two drawn frames at least, so scroll events that were held up by the last step get in before we look
@@ -122,6 +127,9 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
     // Latest props and on-screen state, read by the render loop without re-running the scene effect
     const live = useRef({ activeService, suspendPlayback, stepTurn, flipped, isVisible: false });
     live.current.flipped = flipped;
+    // The 5 MB video waits until the loading screen is gone; its start frame covers for it
+    const [videosMayLoad, setVideosMayLoad] = useState(() => !isBooting());
+    useEffect(() => afterBoot(() => setVideosMayLoad(true)), []);
     const turnRef = useRef({ service: null, startedAt: -Infinity, direction: 1 });
     const syncVideosRef = useRef(() => {});
     // Two stops may share one video: it gets one <video> element (the first stop's), which plays on across both
@@ -281,7 +289,11 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         const onRestored = () => { lost = false; viewer?.rebuildEnv(); viewer?.wake(); };
         const onFrame = () => {
             if (!viewer || lost) return;
-            if (drawn < 3 && ++drawn === 3) setStatus('ready');
+            // frames count from when the screen has its picture (see drawScreen), so the phone never appears with a dark screen
+            if (!waiting && drawn < 3 && ++drawn === 3) {
+                setStatus('ready');
+                bootDone('phone');
+            }
             const now = performance.now();
             const dt = Math.min(100, now - lastFrame);
             lastFrame = now;
@@ -370,10 +382,16 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             created.renderer.domElement.addEventListener('webglcontextlost', onLost);
             created.renderer.domElement.addEventListener('webglcontextrestored', onRestored);
             created.wake();
+            // On wide screens the phone is below the fold, where it stops drawing. Behind the loading screen it keeps going until it is ready
+            const nudge = setInterval(() => {
+                if (cancelled || drawn >= 3 || !isBooting()) clearInterval(nudge);
+                else created.wake();
+            }, 50);
         }).catch((error) => {
             if (cancelled) return;
             console.error('Jux phone failed to load', error);
             setStatus('failed');
+            bootDone('phone');
         });
 
         return () => {
@@ -431,7 +449,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                             ref={(el) => { videoRefs.current[i] = el; }}
                             src={item.video}
                             crossOrigin="anonymous"
-                            preload="auto"
+                            preload={videosMayLoad ? 'auto' : 'none'}
                             playsInline
                             loop
                             muted

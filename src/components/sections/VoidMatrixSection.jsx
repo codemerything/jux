@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import UnicornScene from '../ui/UnicornScene';
 import VoidCard from '../ui/VoidCard';
+import { afterBoot } from '../../boot';
 import './VoidMatrix.css';
 
 // Re-using the exact slide mapping from LaptopServices
@@ -45,6 +46,12 @@ export default function VoidMatrixSection() {
 
         return () => query.removeEventListener('change', sync);
     }, []);
+
+    // The pictures further down (laptop slides, card backs) come in as soon as the loading screen is gone, not when they are first needed
+    useEffect(() => afterBoot(() => {
+        const later = Object.values(cardBacks).concat(platformsBack, isLaptopVisible ? [laptopWideSlides.wideslide1, laptopWideSlides.wideslide2, laptopWideSlides.wideslide4] : []);
+        later.filter(Boolean).forEach((src) => { new Image().src = src; });
+    }), [isLaptopVisible]);
 
     // Pause looping CSS and SVG animations for whatever is off screen: the whole section, and each
     // card on its own (the section is several screens tall). They resume from the same point when

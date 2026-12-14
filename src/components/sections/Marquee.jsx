@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, forwardRef } from 'react';
 import { motion } from 'framer-motion';
 import MediaLightbox from '../ui/MediaLightbox';
+import { bootDone } from '../../boot';
 
 const ringCards = Object.entries(
     import.meta.glob('../../../heroImages/*.{webp,png,jpg,jpeg,avif}', {
@@ -287,9 +288,9 @@ const OrbitCard = forwardRef(({ src, config, isDragging }, ref) => {
                         src={src}
                         alt=""
                         draggable={false}
-                        loading="lazy"
+                        loading="eager"
                         decoding="async"
-                        fetchPriority="low"
+                        fetchPriority="high"
                         className="relative z-10 h-full w-full object-cover"
                     />
                     <div className="pointer-events-none absolute inset-0 z-20 bg-[linear-gradient(180deg,rgba(255,255,255,0.08),rgba(255,255,255,0.02)_18%,transparent_44%,transparent_100%)]" />
@@ -328,6 +329,12 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
     const isOrbitDragging = dragStateRef.current.active;
     const orbitDragRotationFactor = isTouchCarousel ? MOBILE_DRAG_ROTATION_FACTOR : DESKTOP_DRAG_ROTATION_FACTOR;
     const orbitInertiaBlend = isTouchCarousel ? 0.7 : 0.45;
+
+    // Tell the loading screen when every hero picture is downloaded and ready to draw
+    useEffect(() => {
+        const images = [...(stageRef.current?.querySelectorAll('img') ?? [])];
+        Promise.allSettled(images.map((image) => image.decode())).then(() => bootDone('cards'));
+    }, []);
 
     useEffect(() => {
         const handleResize = () => {

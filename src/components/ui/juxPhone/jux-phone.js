@@ -311,7 +311,7 @@ export async function createJuxPhone(container, options = {}) {
     camFrom = camera.position.clone();
   }
 
-  let sized = '';
+  let sized = '', redraw = null;
   function resize() {
     const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
     const pr = Math.min(window.devicePixelRatio || 1, p.pixelRatio);
@@ -322,6 +322,7 @@ export async function createJuxPhone(container, options = {}) {
     // keep the whole phone in frame on narrow screens: widen the view rather than crop the sides
     const base = 2 * Math.atan(12 / 58); const need = 2 * Math.atan(Math.tan(base / 2) * Math.max(1, 0.62 / camera.aspect));
     camera.fov = THREE.MathUtils.radToDeg(need); camera.updateProjectionMatrix();
+    redraw?.();                                                // the new size emptied the canvas: fill it again before it is shown
   }
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
 
@@ -378,7 +379,7 @@ export async function createJuxPhone(container, options = {}) {
   await rest();
   if (!disposed) renderer.render(scene, camera);
   mark('ready');
-  compiled = true; loop();
+  compiled = true; redraw = () => { if (!disposed) renderer.render(scene, camera); }; loop();
 
   // re-apply the tunable numbers (the sandbox's panel calls this)
   function update() {

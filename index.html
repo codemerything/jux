@@ -24,6 +24,55 @@
 
 <body>
     <div id="root"></div>
+    <!-- Loading screen, home page only (see src/boot.js). Written here so it is on screen before any script has arrived. -->
+    <style>
+        #jux-loader { position: fixed; inset: 0; z-index: 2147483000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
+            background: #000; touch-action: none; transition: opacity 420ms ease; }
+        #jux-loader svg { width: 72px; height: auto; display: block; }
+        #jux-loader i { display: block; width: 72px; height: 1px; background: rgba(255, 255, 255, 0.18); overflow: hidden; }
+        #jux-loader b { display: block; height: 100%; background: #fff; transform: scaleX(0.04); transform-origin: 0 50%; transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1); }
+    </style>
+    <script>
+        (function () {
+            if (location.pathname !== '/' || /[?&]loader=off/.test(location.search)) return;
+            var LIMIT = 5000, need = ['fonts', 'hero', 'cards', 'phone'], got = {}, el = document.createElement('div');
+            el.id = 'jux-loader';
+            el.setAttribute('role', 'status');
+            el.setAttribute('aria-label', 'Loading Jux Studio');
+            el.innerHTML = '<svg viewBox="52 87.5 197.7 139" aria-hidden="true"><path fill="#fff" d="M52.7,197.27c0-4.34-.18-8.85-.18-13.37h21.14c0,3.43,0,7.23.18,11.02.36,7.23,2.35,11.02,5.96,11.02,4.34,0,5.96-3.79,5.96-13.91v-103.88h22.04v104.06c0,25.47-9.4,33.96-27.46,33.96s-27.28-8.49-27.64-28.9Z"/><path fill="#fff" d="M122.25,197.27v-109.12h22.04v107.85c0,7.23,2.17,11.2,6.32,11.2s6.32-3.97,6.32-11.2v-107.85h22.22v109.12c0,20.41-10.3,28.9-28.54,28.9s-28.36-8.49-28.36-28.9Z"/><path fill="#fff" d="M186.93,223.65l14.63-72.8-12.11-62.69h23.49l5.24,46.79h.72l5.24-46.79h22.76l-12.83,62.69,15.18,72.8h-23.3l-8.31-57.45h-.72l-7.22,57.45h-22.76Z"/></svg><i><b></b></i>';
+            document.body.appendChild(el);
+            // the page underneath stays put while the screen is up; these go away with it
+            var hold = function (e) { e.preventDefault(); };
+            el.addEventListener('wheel', hold, { passive: false });
+            el.addEventListener('touchmove', hold, { passive: false });
+            var bar = el.querySelector('b'), boot = window.__juxBoot = { active: true, got: got, done: function (name) {
+                if (!boot.active || got[name]) return;
+                got[name] = Math.round(performance.now());
+                var n = need.filter(function (k) { return got[k]; }).length;
+                bar.style.transform = 'scaleX(' + Math.max(0.04, n / need.length) + ')';
+                if (n === need.length) setTimeout(lift, 220);
+            } };
+            function lift() {
+                if (!boot.active) return;
+                boot.active = false;
+                el.style.opacity = '0';
+                el.style.pointerEvents = 'none';
+                window.dispatchEvent(new Event('jux:boot'));
+                setTimeout(function () { el.remove(); }, 460);
+            }
+            setTimeout(lift, Math.max(0, LIMIT - performance.now()));
+            // The 3D phone's big files start now, next to the scripts, instead of after them. Not between 768 and 1023 px: no phone is shown there
+            var w = window.innerWidth;
+            if (/[?&]phone=old/.test(location.search) || (w >= 768 && w < 1024)) return;
+            var lite = w <= 768;
+            ['models/jux-phone' + (lite ? '-lite' : '') + '.json', 'textures/studio.hdr', 'models/jux-phone' + (lite ? '-lite' : '') + '.glb', 'draco/draco_wasm_wrapper.js',
+                'draco/draco_decoder.wasm', 'textures/internals.jpg', 'textures/ao_armour' + (lite ? '_lite' : '') + '.jpg', 'textures/ao_body' + (lite ? '_lite' : '') + '.jpg'].forEach(function (f) {
+                var l = document.createElement('link');
+                l.rel = 'preload'; l.as = /jpg$/.test(f) ? 'image' : 'fetch'; l.crossOrigin = 'anonymous'; l.href = '/lab/phone/' + f;
+                document.head.appendChild(l);
+            });
+        })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
 </body>
 

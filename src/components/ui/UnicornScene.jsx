@@ -70,7 +70,10 @@ export default function UnicornScene({
     ariaLabel = 'Decorative animated Unicorn Studio scene',
     ariaHidden = true,
     interactivity = DEFAULT_INTERACTIVITY,
+    onReady,
 }) {
+    const onReadyRef = useRef(onReady);
+    onReadyRef.current = onReady;
     const rawId = useId();
     const elementId = `unicorn-scene-${rawId.replace(/:/g, '')}`;
     const sceneRef = useRef(null);
@@ -104,9 +107,10 @@ export default function UnicornScene({
 
             sceneRef.current = scene;
             scene.resize?.();
+            onReadyRef.current?.();
         };
 
-        void mountScene();
+        mountScene().catch(() => { onReadyRef.current?.(); });
 
         const handleResize = () => {
             sceneRef.current?.resize?.();

@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { PulseDot } from '../ui/Button';
 import SmartLink from '../ui/SmartLink';
+import { useBooted } from '../../boot';
 
 function EyeIcon() {
     return (
@@ -18,6 +19,7 @@ function EyeIcon() {
 }
 
 export default function Hero({ onOpenPreview }) {
+    const booted = useBooted(); // the entrance plays as the loading screen lifts, not unseen behind it
     return (
         <section className="relative flex items-center overflow-hidden pt-48 pb-8 sm:pt-56 sm:pb-12">
             <div className="relative z-10 flex flex-col items-start justify-center text-left px-8 w-full max-w-4xl mx-auto" style={{ maxWidth: '56rem' }}>
@@ -25,7 +27,7 @@ export default function Hero({ onOpenPreview }) {
                     className="font-extrabold leading-[1.05] tracking-tight mb-5 text-white"
                     style={{ fontSize: 'clamp(1.5rem, 6.5vw, var(--text-h1))' }}
                     initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    animate={booted ? { opacity: 1, y: 0 } : undefined}
                     transition={{ duration: 0.55, ease: 'easeOut' }}
                 >
                     When everything looks<br className="hidden sm:block" />{' '}
@@ -35,7 +37,7 @@ export default function Hero({ onOpenPreview }) {
                     className="text-gray-300 font-medium max-w-[580px] mb-8 leading-relaxed text-left"
                     style={{ fontSize: 'var(--text-base)', textWrap: 'pretty' }}
                     initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    animate={booted ? { opacity: 1, y: 0 } : undefined}
                     transition={{ duration: 0.55, delay: 0.13, ease: 'easeOut' }}
                 >
                     For the part of the project you can't prompt. We shape the interactive layers, micro-animation, and visual decisions that make a product or campaign feel real.
@@ -43,7 +45,7 @@ export default function Hero({ onOpenPreview }) {
                 <motion.div
                     className="flex w-full max-w-[26rem] items-stretch gap-2 justify-start sm:w-auto sm:max-w-none sm:gap-3"
                     initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
+                    animate={booted ? { opacity: 1, y: 0 } : undefined}
                     transition={{ duration: 0.45, delay: 0.24, ease: 'easeOut' }}
                 >
                     <SmartLink

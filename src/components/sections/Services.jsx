@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useRef, useEffect, useState } from 'react';
 import { phoneServices } from '../../data/services';
 import MediaLightbox from '../ui/MediaLightbox';
+import { bootDone, isBooting } from '../../boot';
 
 const loadWebGLPhone = () => import('../ui/WebGLPhone');
 const WebGLPhone = lazy(loadWebGLPhone);
@@ -110,7 +111,14 @@ import juxPhonePoster from '../ui/juxPhone/poster.webp';
 // The first frame of the phone's video (slide3), shown on its screen the moment a video stop is reached, until the video itself
 // has a frame. Sam (2026-12-13): "The video flickers in the phone before it loads. Do we need a start frame?"
 import juxVideoStart from '../ui/juxPhone/slide3-start.webp';
+// The first and last stops' pictures at the exact size the phone's screen is drawn (690 x 1480): the originals weigh 1.4 MB together
+import juxScreenFirst from '../ui/juxPhone/screen1.webp';
+import juxScreenLast from '../ui/juxPhone/screen4.webp';
 const JuxPhone3D = lazy(loadJuxPhone);
+// Behind the loading screen there is nothing to disturb, so the phone starts at once instead of waiting for a quiet moment
+const PHONE_AT_ONCE = isBooting() && getPhoneSlot() !== 'none';
+if (PHONE_AT_ONCE && USE_JUX_PHONE) loadJuxPhone().then((m) => { m.warmJuxPhone(); }).catch(() => { bootDone('phone'); });
+if (!USE_JUX_PHONE || !PHONE_AT_ONCE) bootDone('phone');
 
 const STAGE_STEP_SVH = (() => {
     const value = Number.parseFloat(readStageParam('stagestep'));
@@ -418,7 +426,7 @@ function PhoneFlipButton({ pressed, onClick }) {
 export default function Services({ isPreviewOpen = false, onOpenPreview, onClosePreview }) {
     const [activeService, setActiveService] = useState(1);
     const [phoneFlipped, setPhoneFlipped] = useState(false);
-    const [shouldLoadPhoneMedia, setShouldLoadPhoneMedia] = useState(false);
+    const [shouldLoadPhoneMedia, setShouldLoadPhoneMedia] = useState(PHONE_AT_ONCE);
     const [previewBounds, setPreviewBounds] = useState(null);
     const phoneSlot = usePhoneSlot();
     const isStage = phoneSlot === 'mobile' && STAGE_MODE !== 'off';
@@ -524,6 +532,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     }, [shouldLoadPhoneMedia]);
 
     useEffect(() => {
+        if (PHONE_AT_ONCE && USE_JUX_PHONE) return undefined; // already started, above
         // Between the phone and desktop layouts no phone is shown, so nothing is fetched ahead of time there
         if (USE_JUX_PHONE && getPhoneSlot() === 'none') return undefined;
         // Once its code is in, the phone starts loading in the background straight away (see warmJuxPhone)
@@ -624,7 +633,9 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
 
         const handleScroll = () => {
             const currentScrollY = window.scrollY;
-            snapState.lastScrollDirection = currentScrollY - snapState.lastObservedScrollY >= -1 ? 1 : -1;
+            // the last pixel of a scroll up used to count as "down", and the page was pulled back into the section it had just left
+            const moved = currentScrollY - snapState.lastObservedScrollY;
+            if (Math.abs(moved) > 1) snapState.lastScrollDirection = moved > 0 ? 1 : -1;
             snapState.lastObservedScrollY = currentScrollY;
 
             if (sectionSnapTimeoutRef.current !== null) {
@@ -768,6 +779,9 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
         let settleTimeoutId = null;
         let settleFrameId = null;
         let isTouching = false;
+        let settling = false;
+        let direction = 1;
+        let lastY = window.scrollY;
 
         const measure = () => {
             const section = sectionRef.current;
@@ -850,15 +864,20 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             const index = Math.min(stepCount - 1, Math.max(0, activeServiceRef.current - 1));
             const delta = (index + 0.5) * metrics.stepPx - progressPx;
             if (Math.abs(delta) < 2) return;
+            // On the way out (up from the first service, down from the last) a short swipe counts: putting it back made the section feel sticky
+            if (direction < 0 && index === 0 && delta > 0) return;
+            if (direction > 0 && index === stepCount - 1 && delta < 0) return;
 
             const startY = window.scrollY;
             const startTime = performance.now();
             const duration = 380;
+            settling = true;
             const step = (now) => {
                 const t = Math.min(1, (now - startTime) / duration);
                 const eased = 1 - Math.pow(1 - t, 3);
                 window.scrollTo({ top: Math.round(startY + delta * eased), behavior: 'instant' });
                 settleFrameId = t < 1 ? window.requestAnimationFrame(step) : null;
+                if (t >= 1) settling = false;
             };
             settleFrameId = window.requestAnimationFrame(step);
         };
@@ -872,6 +891,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                 window.cancelAnimationFrame(settleFrameId);
                 settleFrameId = null;
             }
+            settling = false;
         };
 
         const scheduleSettle = () => {
@@ -881,6 +901,9 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
         };
 
         const handleScroll = () => {
+            const y = window.scrollY;
+            if (!settling && Math.abs(y - lastY) > 1) direction = y > lastY ? 1 : -1;
+            lastY = y;
             if (frameId === null) frameId = window.requestAnimationFrame(sync);
             scheduleSettle();
         };
@@ -1519,7 +1542,7 @@ const serviceScreenStyles = [
 // sections. Use the second video for the 2nd and 3rd stop on the phone swipes. Having two videos is redundant they show similar
 // things." The second video (slide3) plays on through stops 2 and 3. The phone no longer uses the first (slide2); the preview gallery still lists every slide.
 const juxVideoStop = { ...serviceScreenStyles[2], poster: juxVideoStart };
-const juxScreenStyles = [serviceScreenStyles[0], juxVideoStop, juxVideoStop, serviceScreenStyles[3]];
+const juxScreenStyles = [{ image: juxScreenFirst }, juxVideoStop, juxVideoStop, { image: juxScreenLast }];
 
 const phoneServiceUtilityCards = {
     1: {

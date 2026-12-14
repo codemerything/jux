@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
@@ -9,11 +9,22 @@ import VoidMatrixSection from '../components/sections/VoidMatrixSection';
 import CTA from '../components/sections/CTA';
 import ServicesMenu from '../components/sections/ServicesMenu';
 import UnicornHeroBackground from '../components/ui/UnicornHeroBackground';
+import { bootDone } from '../boot';
 
 export default function HomePage() {
     const [isHeroPreviewOpen, setIsHeroPreviewOpen] = useState(false);
     const [isPhonePreviewOpen, setIsPhonePreviewOpen] = useState(false);
     const isAnyPreviewOpen = isHeroPreviewOpen || isPhonePreviewOpen;
+
+    useEffect(() => {
+        const fonts = document.fonts;
+        if (!fonts?.load) {
+            bootDone('fonts');
+            return;
+        }
+        Promise.allSettled([fonts.load('400 1em Satoshi'), fonts.load('500 1em Satoshi'), fonts.load('1em VT323'), fonts.ready])
+            .then(() => bootDone('fonts'));
+    }, []);
 
     return (
         <div className="min-h-screen bg-black text-gray-900 relative flex flex-col">

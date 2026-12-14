@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import UnicornScene from './UnicornScene';
+import { bootDone } from '../../boot';
 
 export default function UnicornHeroBackground() {
     const mobileVideoRef = useRef(null);
@@ -32,6 +33,7 @@ export default function UnicornHeroBackground() {
         }
 
         setIsMobileVideoReady(video.readyState >= 2);
+        if (video.readyState >= 2) bootDone('hero');
         video.defaultMuted = true;
 
         const tryPlay = () => {
@@ -44,6 +46,7 @@ export default function UnicornHeroBackground() {
 
         const handleReady = () => {
             setIsMobileVideoReady(true);
+            bootDone('hero');
             tryPlay();
         };
 
@@ -103,6 +106,7 @@ export default function UnicornHeroBackground() {
                     dpi={isTablet ? 1 : 1.2}
                     fps={isTablet ? 36 : 48}
                     lazyLoad
+                    onReady={() => bootDone('hero')}
                     altText="Interactive hero background animation"
                     ariaLabel="Decorative animated shader behind the hero section"
                     ariaHidden
