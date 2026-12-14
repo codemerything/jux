@@ -1,5 +1,5 @@
-// Which hero carousel phones get. ?hero=wheel and ?hero=deck are the two new ones Sam is choosing between (2026-12-13); without the
-// switch the old spinning ring and the old spacing stay. Wider screens are not affected.
+// Which hero carousel phones get. The deck is the one Sam picked (2026-12-13: "Hero = deck is very cool push it").
+// ?hero=wheel shows the other new one, ?hero=old the previous spinning ring with its old spacing. Wider screens are not affected.
 const wanted = (() => {
     if (typeof window === 'undefined') return null;
     try {
@@ -9,4 +9,4 @@ const wanted = (() => {
     }
 })();
 
-export const HERO_CARDS = wanted === 'wheel' || wanted === 'deck' ? wanted : null;
+export const HERO_CARDS = wanted === 'old' ? null : wanted === 'wheel' ? 'wheel' : 'deck';
