@@ -145,7 +145,7 @@ const STAGE_DEBUG = readStageParam('stagedebug') !== null;
 const STAGE_HEIGHT = '100svh';
 const STAGE_HEADER_PX = 155; // phone header block: 96 padding + two 20px lines + 16 gap + rule
 const STAGE_HYSTERESIS = 0.04;
-const STAGE_TITLE_OFFSET_PX = 44;
+const STAGE_TITLE_OFFSET_PX = 24; // gap from the line to the service title (was 44; Sam 2026-12-13: "a bit too low")
 const STAGE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 const getStageTextStyle = (state, { delay = 0, distance = 30 } = {}) => {
