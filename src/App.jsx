@@ -14,7 +14,8 @@ function ScrollToTop() {
             return;
         }
 
-        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+        // 'instant': 'auto' takes the CSS smooth scrolling, so a refresh half way down the page glided up through every section
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
     }, [location.hash, location.pathname]);
 
     return null;

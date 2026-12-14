@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useRef, useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import { phoneServices } from '../../data/services';
 import MediaLightbox from '../ui/MediaLightbox';
 
@@ -134,6 +133,8 @@ const STAGE_PAGE_SVH = (() => {
 const STAGE_PAGE_HEIGHT = `max(${STAGE_PAGE_SVH}svh, 240px)`;
 const STAGE_ALIGN_ENABLED = readStageParam('stagealign') !== '0';
 const STAGE_DEBUG = readStageParam('stagedebug') !== null;
+// Never taller than the smallest screen: iOS 26 Safari shifts a pinned box that is taller than its space while you scroll (WebKit bug 301616)
+const STAGE_HEIGHT = '100svh';
 const STAGE_HEADER_PX = 155; // phone header block: 96 padding + two 20px lines + 16 gap + rule
 const STAGE_HYSTERESIS = 0.04;
 const STAGE_TITLE_OFFSET_PX = 44;
@@ -155,12 +156,6 @@ const getStageTextStyle = (state, { delay = 0, distance = 30 } = {}) => {
     };
 };
 
-// Inner layer of the stage text: follows the finger through --stage-drift (-0.5 to 0.5 across a step)
-const getStageDriftStyle = (rangePx) => ({
-    transform: `translate3d(0, calc(var(--stage-drift, 0) * ${rangePx}px), 0)`,
-    transition: 'transform 180ms ease-out',
-});
-
 /**
  * Custom smooth scroll that uses requestAnimationFrame instead of
  * the browser's native smooth scrolling. This avoids the Chrome mobile
@@ -169,11 +164,14 @@ const getStageDriftStyle = (rangePx) => ({
  * to a new position mid-animation.
  */
 let _rafScrollId = null;
-const rafSmoothScroll = (targetY, duration = 340) => {
+const cancelRafScroll = () => {
     if (_rafScrollId !== null) {
         cancelAnimationFrame(_rafScrollId);
         _rafScrollId = null;
     }
+};
+const rafSmoothScroll = (targetY, duration = 340) => {
+    cancelRafScroll();
 
     const startY = window.scrollY;
     const distance = targetY - startY;
@@ -184,7 +182,8 @@ const rafSmoothScroll = (targetY, duration = 340) => {
 
     const step = (now) => {
         const progress = Math.min((now - startTime) / duration, 1);
-        window.scrollTo(0, Math.round(startY + distance * easeOutCubic(progress)));
+        // 'instant': the page's CSS has scroll-behavior: smooth, so a plain scrollTo here would start a second, native glide every frame
+        window.scrollTo({ top: Math.round(startY + distance * easeOutCubic(progress)), behavior: 'instant' });
 
         if (progress < 1) {
             _rafScrollId = requestAnimationFrame(step);
@@ -286,8 +285,9 @@ const useMobileRevealProgress = (targetRef, { start = 0.72, end = 0.42 } = {}) =
     return progress;
 };
 
-const useMobileRevealEffects = (targetRef, lineRefs, { start = 0.72, end = 0.42, oneShot = false } = {}) => {
+const useMobileRevealEffects = (targetRef, lineRefs, { start = 0.72, end = 0.42, oneShot = false, off = false } = {}) => {
     useEffect(() => {
+        if (off) return undefined;
         let frameId = null;
         let revealed = false;
 
@@ -365,7 +365,7 @@ const useMobileRevealEffects = (targetRef, lineRefs, { start = 0.72, end = 0.42,
                 window.cancelAnimationFrame(frameId);
             }
         };
-    }, [end, start, targetRef, lineRefs, oneShot]);
+    }, [end, start, targetRef, lineRefs, oneShot, off]);
 };
 
 function EyeIcon() {
@@ -425,10 +425,11 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     const isPager = isStage && STAGE_MODE === 'pager';
     const isRunway = isStage && STAGE_MODE === 'runway';
     const stagePagerRef = useRef(null);
-    const [stageEntered, setStageEntered] = useState(false);
+    // Runway: the heading and the first service are simply there from the start. They used to stay invisible until a script noticed the
+    // section arriving; on a first load that script ran late and the section came up blank white (Sam, 2026-12-13).
+    const [stageEntered, setStageEntered] = useState(STAGE_MODE === 'runway');
     const stageRunwayRef = useRef(null);
     const stageLineRef = useRef(null);
-    const stageItemRefs = useRef([]);
     const activeServiceRef = useRef(activeService);
     activeServiceRef.current = activeService;
     const cardsRef = useRef([]);
@@ -453,7 +454,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
     const headerLineTwoRef = useRef(null);
     const lineRefs = useRef({ lineOne: headerLineOneRef, lineTwo: headerLineTwoRef, rule: ruleRef });
 
-    useMobileRevealEffects(headerRef, lineRefs.current, { start: 0.58, end: 0.18, oneShot: STAGE_MODE !== 'off' });
+    useMobileRevealEffects(headerRef, lineRefs.current, { start: 0.58, end: 0.18, oneShot: STAGE_MODE !== 'off', off: STAGE_MODE === 'runway' });
 
     const lockSectionSnap = (duration = 760) => {
         sectionSnapStateRef.current.isProgrammaticScroll = true;
@@ -482,7 +483,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             const deltaToTarget = expectedScrollTop - window.scrollY;
 
             if (Math.abs(deltaToTarget) > 1.5) {
-                window.scrollTo({ top: expectedScrollTop, behavior: 'auto' });
+                window.scrollTo({ top: expectedScrollTop, behavior: 'instant' });
                 sectionSnapStateRef.current.lastSnapScrollY = expectedScrollTop;
             } else {
                 sectionSnapStateRef.current.lastSnapScrollY = expectedScrollTop;
@@ -575,6 +576,12 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             return undefined;
         }
 
+        // The phone stage pins itself; pulling the page to the section's top as well fought the stage's own re-centring
+        // (the page went 51 px back, then 267 px forward after one swipe).
+        if (isRunway) {
+            return undefined;
+        }
+
         const snapState = sectionSnapStateRef.current;
         snapState.lastObservedScrollY = window.scrollY;
 
@@ -630,11 +637,26 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             }, 220);
         };
 
+        // The visitor's hand always wins: any new wheel, touch or key stops the glide and its follow-up correction
+        const handleInput = () => {
+            cancelRafScroll();
+            if (sectionSnapSettleTimeoutRef.current !== null) {
+                window.clearTimeout(sectionSnapSettleTimeoutRef.current);
+                sectionSnapSettleTimeoutRef.current = null;
+            }
+        };
+
         window.addEventListener('scroll', handleScroll, { passive: true });
+        window.addEventListener('wheel', handleInput, { passive: true });
+        window.addEventListener('touchstart', handleInput, { passive: true });
+        window.addEventListener('keydown', handleInput);
         const unsubscribeViewportChanges = subscribeViewportChanges(handleScroll);
 
         return () => {
             window.removeEventListener('scroll', handleScroll);
+            window.removeEventListener('wheel', handleInput);
+            window.removeEventListener('touchstart', handleInput);
+            window.removeEventListener('keydown', handleInput);
             unsubscribeViewportChanges();
 
             if (sectionSnapTimeoutRef.current !== null) {
@@ -642,7 +664,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                 sectionSnapTimeoutRef.current = null;
             }
         };
-    }, [isPreviewOpen]);
+    }, [isPreviewOpen, isRunway]);
 
     useEffect(() => {
         if (typeof window === 'undefined') {
@@ -764,13 +786,6 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
             const metrics = measure();
             if (!metrics) return;
 
-            const viewportHeight = getViewportHeight();
-            setStageEntered((current) => {
-                if (metrics.sectionTop < viewportHeight * 0.55) return true;
-                if (metrics.sectionTop > viewportHeight * 0.9) return false;
-                return current;
-            });
-
             const raw = -metrics.sectionTop / metrics.stepPx;
             const index = Math.min(stepCount - 1, Math.max(0, activeServiceRef.current - 1));
             let nextIndex = index;
@@ -786,30 +801,42 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                 setActiveService(nextIndex + 1);
             }
 
-            // Finger-linked feedback, written straight to the DOM (no React render per scroll frame):
-            // the progress line tracks the scroll and reads exactly 1/4, 2/4... at each step's centre,
-            // and the showing text drifts a few pixels with the finger.
-            const entered = metrics.sectionTop < viewportHeight * 0.55;
+            // The line moves once per service (a timed step), written straight to the DOM. Nothing on the stage follows the
+            // finger: Sam (2026-12-13) "Some unnecessary parallax with the phone and the text."
             if (stageLineRef.current) {
-                // The line moves once per service (a timed step), not with every scroll frame
-                const fill = entered ? (nextIndex + 1) / stepCount : 0;
-                stageLineRef.current.style.transform = `scaleX(${fill.toFixed(4)})`;
-            }
-            const item = stageItemRefs.current[nextIndex];
-            if (item) {
-                item.style.setProperty('--stage-drift', (clamp(raw - nextIndex) - 0.5).toFixed(3));
+                stageLineRef.current.style.transform = `scaleX(${((nextIndex + 1) / stepCount).toFixed(4)})`;
             }
         };
 
         // Once scrolling has fully stopped, re-centre the scroll position inside the current step.
         // Everything on screen is pinned at that point, so nothing visibly moves; it only makes the
         // next swipe need the same travel in either direction.
-        const settle = () => {
+        //
+        // "Fully stopped" is checked over several drawn frames, not only by a timer: when the page is busy the scroll events come late,
+        // the timer fires while the swipe is still coasting, and moving the page then kills the swipe (a jump on iPhones).
+        const waitForRest = () => {
             settleTimeoutId = null;
+            let lastY = window.scrollY;
+            let still = 0;
+            const check = () => {
+                const y = window.scrollY;
+                still = Math.abs(y - lastY) < 0.5 ? still + 1 : 0;
+                lastY = y;
+                if (still >= 8) {
+                    settleFrameId = null;
+                    settle();
+                    return;
+                }
+                settleFrameId = window.requestAnimationFrame(check);
+            };
+            settleFrameId = window.requestAnimationFrame(check);
+        };
+
+        const settle = () => {
             if (!STAGE_SETTLE_ENABLED || isTouching || isPreviewOpen) return;
 
             if (sectionSnapStateRef.current.isProgrammaticScroll) {
-                settleTimeoutId = window.setTimeout(settle, 300);
+                settleTimeoutId = window.setTimeout(waitForRest, 300);
                 return;
             }
 
@@ -850,7 +877,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
         const scheduleSettle = () => {
             if (settleFrameId !== null) return; // our own settle scroll is running
             if (settleTimeoutId !== null) window.clearTimeout(settleTimeoutId);
-            settleTimeoutId = window.setTimeout(settle, 260);
+            settleTimeoutId = window.setTimeout(waitForRest, 180);
         };
 
         const handleScroll = () => {
@@ -1173,14 +1200,10 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                     background: 'linear-gradient(180deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.16) 38%, rgba(255,255,255,0.46) 66%, rgba(255,255,255,0.82) 86%, rgba(255,255,255,1) 100%)',
                 }}
             />
-            <motion.div
-                animate={{
-                    filter: 'blur(0px) brightness(1)',
-                    scale: 1,
-                }}
-                transition={{ duration: 0.64, ease: [0.22, 1, 0.36, 1] }}
-                style={{ transformOrigin: 'center top' }}
-            >
+            {/* A plain box. It used to carry an animated blur(0px) filter: it changed nothing you could see, but the moment it was applied it
+                became the phone's reference box, so the phone jumped 96 px during loading, and the browser had to
+                draw this whole tall section through a filter. */}
+            <div className="isolate">
                 <div className="mx-auto max-w-[1600px] px-6 md:px-8 lg:px-12">
                     <div className="mx-auto grid max-w-[1280px] grid-cols-1 items-start gap-8 lg:grid-cols-2 lg:gap-16">
                         <div className="hidden lg:block sticky top-24">
@@ -1204,7 +1227,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                 releases at the same moment as the 3D phone at the end of the section. */}
                             <div
                                 className={isPager ? 'relative z-30 -mt-24 flex flex-col' : isStage ? 'sticky top-0 z-30 -mt-24' : 'contents'}
-                                style={isStage ? { height: 'calc(100svh + 4px)' } : undefined}
+                                style={isStage ? { height: STAGE_HEIGHT } : undefined}
                             >
                             <div
                                 ref={headerRef}
@@ -1247,14 +1270,14 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                     <span
                                         ref={headerLineOneRef}
                                         className="block transition-none md:transition-[opacity,transform] md:duration-300 md:ease-out"
-                                        style={{ opacity: typeof window === 'undefined' || window.innerWidth >= 768 ? 1 : 0 }}
+                                        style={{ opacity: typeof window === 'undefined' || window.innerWidth >= 768 || STAGE_MODE === 'runway' ? 1 : 0 }}
                                     >
                                         Our services extend the
                                     </span>
                                     <span
                                         ref={headerLineTwoRef}
                                         className="block transition-none md:transition-[opacity,transform] md:duration-300 md:ease-out"
-                                        style={{ opacity: typeof window === 'undefined' || window.innerWidth >= 768 ? 1 : 0 }}
+                                        style={{ opacity: typeof window === 'undefined' || window.innerWidth >= 768 || STAGE_MODE === 'runway' ? 1 : 0 }}
                                     >
                                         entire customer journey.
                                     </span>
@@ -1264,7 +1287,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                         ref={ruleRef}
                                         className="relative z-10 h-px w-full transition-none md:transition-[opacity,transform] md:duration-300 md:ease-out"
                                         style={{
-                                            opacity: typeof window === 'undefined' || window.innerWidth >= 768 ? 1 : 0,
+                                            opacity: typeof window === 'undefined' || window.innerWidth >= 768 || STAGE_MODE === 'runway' ? 1 : 0,
                                             background: 'linear-gradient(90deg, rgba(156,163,175,0.9) 0%, rgba(156,163,175,0.5) 45%, rgba(156,163,175,0.15) 75%, rgba(156,163,175,0) 100%)',
                                         }}
                                     >
@@ -1299,7 +1322,6 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                             return (
                                                 <div
                                                     key={service.id}
-                                                    ref={(el) => (stageItemRefs.current[index] = el)}
                                                     className="absolute inset-x-0"
                                                     style={{ top: STAGE_TITLE_OFFSET_PX }}
                                                 >
@@ -1307,13 +1329,13 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                                         className="mb-4 font-normal leading-[1.12] tracking-[-0.02em] text-gray-900"
                                                         style={{ ...getStageTextStyle(state, { delay: 70, distance: 30 }), fontSize: 'var(--text-h5)' }}
                                                     >
-                                                        <span className="block" style={getStageDriftStyle(-18)}>{service.title}</span>
+                                                        <span className="block" >{service.title}</span>
                                                     </h3>
                                                     <p
                                                         className="max-w-[500px] leading-[1.8] text-gray-500"
                                                         style={{ ...getStageTextStyle(state, { delay: 150, distance: 24 }), fontSize: 'var(--text-sm)' }}
                                                     >
-                                                        <span className="block" style={getStageDriftStyle(-30)}>{service.description}</span>
+                                                        <span className="block" >{service.description}</span>
                                                     </p>
                                                 </div>
                                             );
@@ -1373,7 +1395,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                                             id={service.anchorId}
                                             style={{
                                                 height: `${STAGE_STEP_SVH}svh`,
-                                                scrollMarginTop: `calc(100svh + 4px - ${STAGE_STEP_SVH / 2}svh)`,
+                                                scrollMarginTop: `calc(${STAGE_HEIGHT} - ${STAGE_STEP_SVH / 2}svh)`,
                                             }}
                                         />
                                     ))}
@@ -1409,15 +1431,15 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                     </div>
                 </div>
 
-                <div className="pointer-events-none absolute inset-x-0 top-0 bottom-0 z-20 md:hidden">
+                {/* On the stage this layer has the same box as the text's pinned wrapper (same start, height and end), so the phone and the text
+                    pin and let go on the same pixel and travel as one. The phone used to pin 242 px before the text. */}
+                <div className={`pointer-events-none absolute inset-x-0 top-0 z-20 md:hidden ${isStage ? 'bottom-24' : 'bottom-0'}`}>
                     <div
                         className="sticky"
-                        style={{
-                            top: mobilePhoneStickyTop,
-                        }}
+                        style={isStage ? { top: 0, height: STAGE_HEIGHT } : { top: mobilePhoneStickyTop }}
                     >
                         <div
-                            className="relative overflow-visible rounded-t-[1.9rem] bg-transparent"
+                            className={`${isStage ? 'absolute inset-x-0 top-[40svh]' : 'relative'} overflow-visible rounded-t-[1.9rem] bg-transparent`}
                             style={{
                                 height: mobilePhoneViewportHeight,
                                 transform: 'translateZ(0)',
@@ -1455,7 +1477,7 @@ export default function Services({ isPreviewOpen = false, onOpenPreview, onClose
                         </div>
                     </div>
                 </div>
-            </motion.div>
+            </div>
 
             <MediaLightbox
                 isOpen={isPreviewOpen}

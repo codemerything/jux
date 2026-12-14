@@ -20,11 +20,12 @@ export default function HomePage() {
             <Navbar hidden={isAnyPreviewOpen} />
 
             <motion.div
-                className="flex min-h-screen flex-col"
-                animate={{
-                    filter: isAnyPreviewOpen ? 'blur(18px) brightness(0.52)' : 'blur(0px) brightness(1)',
-                    scale: 1,
-                }}
+                className="isolate flex min-h-screen flex-col"
+                // No filter at all while nothing is open: even blur(0px) makes the browser draw the whole 10,000 px page through a filter
+                initial={false}
+                animate={isAnyPreviewOpen
+                    ? { filter: 'blur(18px) brightness(0.52)' }
+                    : { filter: 'blur(0px) brightness(1)', transitionEnd: { filter: 'none' } }}
                 transition={{ duration: 0.64, ease: [0.22, 1, 0.36, 1] }}
                 style={{ transformOrigin: 'center top' }}
             >

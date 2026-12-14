@@ -120,7 +120,9 @@ function makeMaterials(p, led, internalsMap) {
 }
 
 export async function createJuxPhone(container, options = {}) {
-  const { onFrame = null, ...plain } = options;                 // a function cannot go through structuredClone
+  const { onFrame = null, breathe = null, ...plain } = options;  // functions cannot go through structuredClone
+  // Called between the heavy start-up steps (each one blocks the page): the page can hold the next one back while a visitor is scrolling
+  const rest = async () => { if (breathe) await breathe(); };
   const p = structuredClone({ ...DEFAULTS, ...plain, onFrame: null, env: { ...DEFAULTS.env, ...options.env }, frost: { ...DEFAULTS.frost, ...options.frost }, led: { ...DEFAULTS.led, ...options.led } });
   p.onFrame = onFrame;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -141,6 +143,7 @@ export async function createJuxPhone(container, options = {}) {
     return { groups, tex };
   });
 
+  await rest();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: !!p.transparent, powerPreference: 'high-performance' });
   renderer.debug.checkShaderErrors = import.meta.env.DEV;     // reading shader logs back blocks the page while the graphics card links them
   renderer.toneMapping = TONE[p.toneMapping];                  // the stills are graded with AgX
@@ -153,6 +156,7 @@ export async function createJuxPhone(container, options = {}) {
   // light: the real Blender studio as an HDR picture ('hdri'), or the hand-built panels ('panels')
   const hdr = await pHdr; mark('studio');
   const makeEnv = () => (hdr ? buildHdriEnv(renderer, hdr, { dimKey: p.env.dimKey }) : buildStudioEnv(renderer, p.env));
+  await rest();
   let envRT = makeEnv();
   scene.environment = envRT.texture;
   scene.environmentIntensity = p.env.intensity;
@@ -197,6 +201,7 @@ export async function createJuxPhone(container, options = {}) {
   // led_substrate: the black board behind the dot matrix. Left to the room it picks up a grey sheen from the key softbox at some
   // turns, so the panel's face stops matching its black surround; it keeps only a trace of the room.
   const GLASS_ENV = { lens_glass_clear: 0.32, lens_inner: 1.2, smoked_glass: 0.7, screen_glass: 0.8, frost_shell: 1.0, led_substrate: 0.15 };
+  await rest();
   let envGlass = hdr ? buildHdriEnv(renderer, hdr, { dimKey: p.env.glassKey }) : null;
   const dimGlass = () => { for (const [k, v] of Object.entries(GLASS_ENV)) { mats[k].envMap = (k === 'lens_glass_clear' ? envRT : envGlass || envRT).texture; mats[k].envMapIntensity = (envGlass ? v : v * 0.4) * p.env.intensity * (k === 'screen_glass' && !mats[k].toneMapped ? p.exposure * p.screenRawGlare : 1); } };
   dimGlass();
@@ -306,10 +311,13 @@ export async function createJuxPhone(container, options = {}) {
     camFrom = camera.position.clone();
   }
 
+  let sized = '';
   function resize() {
     const w = Math.max(1, container.clientWidth), h = Math.max(1, container.clientHeight);
     const pr = Math.min(window.devicePixelRatio || 1, p.pixelRatio);
-    renderer.setPixelRatio(pr); renderer.setSize(w, h, false);
+    if (sized === `${w}x${h}@${pr}`) return;                 // same size: giving the canvas a size throws its picture away and costs a new buffer
+    sized = `${w}x${h}@${pr}`;
+    renderer.setDrawingBufferSize(w, h, pr);
     camera.aspect = w / h;
     // keep the whole phone in frame on narrow screens: widen the view rather than crop the sides
     const base = 2 * Math.atan(12 / 58); const need = 2 * Math.atan(Math.tan(base / 2) * Math.max(1, 0.62 / camera.aspect));
@@ -318,7 +326,7 @@ export async function createJuxPhone(container, options = {}) {
   const ro = new ResizeObserver(resize); ro.observe(container); resize();
 
   let visible = true, raf = 0, disposed = false, compiled = false, frameN = 0;
-  const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) loop(); }); io.observe(container);
+  const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; if (visible) loop(); }, { rootMargin: '200px 0px' }); io.observe(container);
   const onVis = () => { if (!document.hidden) loop(); };
   document.addEventListener('visibilitychange', onVis);
   const ease = (t) => t * t * (3 - 2 * t);
@@ -345,14 +353,29 @@ export async function createJuxPhone(container, options = {}) {
     const tick = () => { if (disposed || !visible || document.hidden) return; frame(); raf = requestAnimationFrame(tick); };
     raf = requestAnimationFrame(tick);
   }
+  // The page moved the phone's box into view: start drawing now instead of waiting for the browser to notice (it stops again by itself if it is off screen)
+  const wake = () => { visible = true; loop(); };
   // link the shaders in the background where the browser can, so the first frame does not freeze the page
   resize();
   mark('built');
-  if (typeof renderer.compileAsync === 'function') await renderer.compileAsync(scene, camera).catch(() => {});
+  if (typeof renderer.compileAsync === 'function') {
+    await rest();
+    await renderer.compileAsync(scene, camera).catch(() => {});
+    // The see-through pass draws the solid parts into a buffer of its own, without the film response, and that is a second set of
+    // shaders. Left out, they were all linked on the spot by the first frame below: the longest freeze of the whole start-up.
+    const buffer = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
+    const tone = renderer.toneMapping;
+    await rest();
+    renderer.setRenderTarget(buffer); renderer.toneMapping = THREE.NoToneMapping;
+    const linking = renderer.compileAsync(scene, camera).catch(() => {});
+    renderer.setRenderTarget(null); renderer.toneMapping = tone;
+    await linking; buffer.dispose();
+  }
   // One frame straight away, with everything showing, even if the phone is not on screen yet: it sends every mesh and picture
   // to the graphics card and sets up the see-through buffer. Otherwise that work lands on the first frame the visitor sees, and
   // again the first time the back turns into view (a stall in the middle of the turn).
   await new Promise((r) => setTimeout(r, 0));
+  await rest();
   if (!disposed) renderer.render(scene, camera);
   mark('ready');
   compiled = true; loop();
@@ -412,5 +435,5 @@ export async function createJuxPhone(container, options = {}) {
     Object.values(mats).forEach((m) => m.dispose()); Object.values(aoMats).forEach((m) => m.dispose()); Object.values(aoTex).forEach((t) => t.dispose()); hdr?.dispose(); screenTex?.dispose(); led.texture.dispose(); internalsMap.dispose();
     renderer.dispose(); renderer.domElement.remove();
   }
-  return { params: p, update, rebuildEnv, setView, setScreen, touchScreen, setYaw, setSeeThroughVisible, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles), timings } };
+  return { params: p, update, wake, rebuildEnv, setView, setScreen, touchScreen, setYaw, setSeeThroughVisible, dispose, renderer, scene, camera, phone, materials: mats, stats: { triangles: Math.round(triangles), timings } };
 }

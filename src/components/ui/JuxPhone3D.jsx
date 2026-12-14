@@ -29,6 +29,40 @@ const readParam = (name) => {
 // normally already there. The box is parked again on unmount and reused, never rebuilt.
 const PARKED = 'position:fixed;left:-10000px;top:0;width:413px;height:627px;pointer-events:none';
 let shared = null;
+
+// Starting the phone has a few steps that each block the page (a graphics context, the room light, the shaders). On a first visit they
+// used to land right on the visitor's first swipe and the page froze half way into the white section. Each step now waits until
+// nobody is touching or scrolling; the still of the phone is showing meanwhile. After 6 s of waiting in all it goes ahead anyway.
+const makeBreathe = () => {
+    let touching = false;
+    let lastMove = -Infinity;
+    let budget = 6000;
+    const moved = () => { lastMove = performance.now(); };
+    const down = () => { touching = true; moved(); };
+    const up = (event) => { touching = event.touches.length > 0; moved(); };
+    window.addEventListener('scroll', moved, { passive: true });
+    window.addEventListener('wheel', moved, { passive: true });
+    window.addEventListener('touchstart', down, { passive: true });
+    window.addEventListener('touchend', up, { passive: true });
+    window.addEventListener('touchcancel', up, { passive: true });
+    const breathe = async () => {
+        const from = performance.now();
+        do {
+            // two drawn frames at least, so scroll events that were held up by the last step get in before we look
+            await new Promise((resolve) => { const t = setTimeout(resolve, 120); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); resolve(); })); });
+        } while ((touching || performance.now() - lastMove < 250) && performance.now() - from < budget);
+        budget = Math.max(0, budget - (performance.now() - from));
+    };
+    const stop = () => {
+        window.removeEventListener('scroll', moved);
+        window.removeEventListener('wheel', moved);
+        window.removeEventListener('touchstart', down);
+        window.removeEventListener('touchend', up);
+        window.removeEventListener('touchcancel', up);
+    };
+    return { breathe, stop };
+};
+
 export function warmJuxPhone() {
     if (shared) return shared;
     const host = document.createElement('div');
@@ -42,6 +76,7 @@ export function warmJuxPhone() {
     const shadowSize = Number.parseInt(readParam('phoneshadowsize'), 10);
     const seeScale = Number.parseFloat(readParam('phonetrans'));
     const lite = readParam('phonemodel') === 'lite' || (readParam('phonemodel') !== 'full' && narrow);
+    const pace = makeBreathe();
     shared = { host, hooks, viewer: null, promise: null };
     shared.promise = createJuxPhone(host, {
         base: ASSET_BASE,
@@ -68,6 +103,7 @@ export function warmJuxPhone() {
         shadowEvery: shadowEvery >= 1 && shadowEvery <= 4 ? shadowEvery : 1,
         castShadows: readParam('phoneshadows') === '1' || (readParam('phoneshadows') !== '0' && !narrow),
         onFrame: () => hooks.onFrame?.(),
+        breathe: pace.breathe,
     }).then((created) => {
         shared.viewer = created;
         window.__juxPhoneReadyAt = Math.round(performance.now());      // ms after the page opened; read by the load-time test
@@ -75,7 +111,7 @@ export function warmJuxPhone() {
         created.renderer.domElement.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;display:block;outline:none;touch-action:pan-y';
         return created;
     });
-    shared.promise.catch(() => {});
+    shared.promise.then(pace.stop, pace.stop);
     return shared;
 }
 
@@ -237,8 +273,15 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
         const BACK_YAW = Math.PI + (Number.isFinite(backAngle) && Math.abs(backAngle) <= 1.2 ? backAngle : -0.45);
         let flip = live.current.flipped ? 1 : 0;
         const stats = readParam('phonestats') === '1' ? { el: null, n: 0, t: performance.now(), worst: 0 } : null;
+        // The still only goes once the 3D has really drawn here: 'ready' is set on the third frame, when two full ones are on screen.
+        // It comes back if the browser takes the graphics away (phones do that when memory runs short), so the slot is never empty.
+        let drawn = 0;
+        let lost = false;
+        const onLost = () => { lost = true; drawn = 0; setStatus('loading'); };
+        const onRestored = () => { lost = false; viewer?.rebuildEnv(); viewer?.wake(); };
         const onFrame = () => {
-            if (!viewer) return;
+            if (!viewer || lost) return;
+            if (drawn < 3 && ++drawn === 3) setStatus('ready');
             const now = performance.now();
             const dt = Math.min(100, now - lastFrame);
             lastFrame = now;
@@ -324,7 +367,9 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             created.setScreen(canvas, { live: false });
             screenDirty = true;
             swayStart = lastFrame = performance.now();
-            setStatus('ready');
+            created.renderer.domElement.addEventListener('webglcontextlost', onLost);
+            created.renderer.domElement.addEventListener('webglcontextrestored', onRestored);
+            created.wake();
         }).catch((error) => {
             if (cancelled) return;
             console.error('Jux phone failed to load', error);
@@ -338,6 +383,8 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             container.removeEventListener('pointerup', onPointerUp);
             container.removeEventListener('pointercancel', onPointerUp);
             visibilityObserver.disconnect();
+            viewer?.renderer.domElement.removeEventListener('webglcontextlost', onLost);
+            viewer?.renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
             document.removeEventListener('visibilitychange', handleDocumentVisibility);
             sources.forEach((source) => { if (source instanceof HTMLImageElement) source.onload = null; });
             starts.forEach((start) => { if (start) start.onload = null; });
