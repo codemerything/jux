@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, forwardRef } from 'react';
 import { motion } from 'framer-motion';
 import MediaLightbox from '../ui/MediaLightbox';
 import { bootDone } from '../../boot';
+import { HERO_CARDS } from '../../heroStyle';
+import HeroCards from './HeroCards';
 
 const ringCards = Object.entries(
     import.meta.glob('../../../heroImages/*.{webp,png,jpg,jpeg,avif}', {
@@ -300,7 +302,7 @@ const OrbitCard = forwardRef(({ src, config, isDragging }, ref) => {
     );
 });
 
-export default function Marquee({ className = '', isPreviewOpen = false, onClosePreview }) {
+export default function Marquee({ className = '', isPreviewOpen = false, onOpenPreview, onClosePreview }) {
     const [viewportWidth, setViewportWidth] = useState(() => (typeof window === 'undefined' ? 1440 : window.innerWidth));
     const stageRef = useRef(null);
     const frameRef = useRef(null);
@@ -322,6 +324,8 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
     const cards = useMemo(() => marqueeCardSet.slice(0, config.cardCount), [config.cardCount]);
     const isOnScreenRef = useRef(true);
     const isTouchCarousel = viewportWidth < 768;
+    const useHeroCards = isTouchCarousel && HERO_CARDS !== null;
+    const [frontCard, setFrontCard] = useState('9slJRiUdX60eHMiQLI6Tf2AnWMU'); // phones: the card in front, so the gallery opens on it
     const lightboxSlides = lightboxCardSet.map(card => ({
         type: 'image',
         src: isTouchCarousel ? card.mobileSrc : card.src,
@@ -332,7 +336,8 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
 
     // Tell the loading screen when every hero picture is downloaded and ready to draw
     useEffect(() => {
-        const images = [...(stageRef.current?.querySelectorAll('img') ?? [])];
+        if (!stageRef.current) return; // the phone cards report for themselves
+        const images = [...stageRef.current.querySelectorAll('img')];
         Promise.allSettled(images.map((image) => image.decode())).then(() => bootDone('cards'));
     }, []);
 
@@ -350,6 +355,7 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
     }, []);
 
     useEffect(() => {
+        if (useHeroCards) return undefined;
         lastTimeRef.current = null;
         const shadowEls = [];
 
@@ -479,7 +485,7 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
             observer?.disconnect();
             stop();
         };
-    }, [config, cards, isTouchCarousel]);
+    }, [config, cards, isTouchCarousel, useHeroCards]);
 
     const handlePointerDown = event => {
         if (event.pointerType === 'mouse' && event.button !== 0) {
@@ -549,6 +555,18 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 1.35, delay: 0.28, ease: [0.16, 1, 0.3, 1] }}
             >
+                {useHeroCards ? (
+                    <HeroCards
+                        layout={HERO_CARDS}
+                        paused={isPreviewOpen}
+                        onFrontChange={setFrontCard}
+                        onOpen={(name) => {
+                            setFrontCard(name);
+                            onOpenPreview?.();
+                        }}
+                    />
+                ) : (
+                <>
                 <div
                     ref={stageRef}
                     className={`relative mx-auto w-full overflow-hidden px-4 sm:px-6 lg:px-0 ${isOrbitDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
@@ -611,12 +629,16 @@ export default function Marquee({ className = '', isPreviewOpen = false, onClose
                         }}
                     />
                 </div>
+                </>
+                )}
             </motion.section>
 
             <MediaLightbox
                 isOpen={isPreviewOpen}
                 slides={lightboxSlides}
-                initialIndex={Math.max(0, lightboxCardSet.findIndex(card => card.src === cards[getFrontCardIndex(cards.length, rotationRef.current)]))}
+                initialIndex={Math.max(0, useHeroCards
+                    ? ringCards.findIndex(card => card.fileName === frontCard)
+                    : lightboxCardSet.findIndex(card => card.src === cards[getFrontCardIndex(cards.length, rotationRef.current)]))}
                 onClose={onClosePreview}
                 title="Featured Work"
                 showTitle={false}

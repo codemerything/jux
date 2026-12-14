@@ -10,6 +10,7 @@ import CTA from '../components/sections/CTA';
 import ServicesMenu from '../components/sections/ServicesMenu';
 import UnicornHeroBackground from '../components/ui/UnicornHeroBackground';
 import { bootDone } from '../boot';
+import { HERO_CARDS } from '../heroStyle';
 
 export default function HomePage() {
     const [isHeroPreviewOpen, setIsHeroPreviewOpen] = useState(false);
@@ -55,8 +56,12 @@ export default function HomePage() {
                         />
                         <Marquee
                             rows="top"
-                            className="relative z-10 pt-4"
+                            className={`relative z-10 ${HERO_CARDS ? 'pt-3 md:pt-4' : 'pt-4'}`}
                             isPreviewOpen={isHeroPreviewOpen}
+                            onOpenPreview={() => {
+                                setIsPhonePreviewOpen(false);
+                                setIsHeroPreviewOpen(true);
+                            }}
                             onClosePreview={() => setIsHeroPreviewOpen(false)}
                         />
                         {/* Physical gradient bridging the Void-to-White transition outside of the child container */}

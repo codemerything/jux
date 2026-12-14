@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { PulseDot } from '../ui/Button';
 import SmartLink from '../ui/SmartLink';
 import { useBooted } from '../../boot';
+import { HERO_CARDS } from '../../heroStyle';
 
 function EyeIcon() {
     return (
@@ -21,7 +22,7 @@ function EyeIcon() {
 export default function Hero({ onOpenPreview }) {
     const booted = useBooted(); // the entrance plays as the loading screen lifts, not unseen behind it
     return (
-        <section className="relative flex items-center overflow-hidden pt-48 pb-8 sm:pt-56 sm:pb-12">
+        <section className={`relative flex items-center overflow-hidden ${HERO_CARDS ? 'pt-[104px] pb-0 md:pt-56 md:pb-12' : 'pt-48 pb-8 sm:pt-56 sm:pb-12'}`}>
             <div className="relative z-10 flex flex-col items-start justify-center text-left px-8 w-full max-w-4xl mx-auto" style={{ maxWidth: '56rem' }}>
                 <motion.h1
                     className="font-extrabold leading-[1.05] tracking-tight mb-5 text-white"
@@ -34,7 +35,7 @@ export default function Hero({ onOpenPreview }) {
                     generated, <span className="whitespace-nowrap text-accent">make it human.</span>
                 </motion.h1>
                 <motion.p
-                    className="text-gray-300 font-medium max-w-[580px] mb-8 leading-relaxed text-left"
+                    className={`text-gray-300 font-medium max-w-[580px] ${HERO_CARDS ? 'mb-6 md:mb-8' : 'mb-8'} leading-relaxed text-left`}
                     style={{ fontSize: 'var(--text-base)', textWrap: 'pretty' }}
                     initial={{ opacity: 0, y: 14 }}
                     animate={booted ? { opacity: 1, y: 0 } : undefined}
