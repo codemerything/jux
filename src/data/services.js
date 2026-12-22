@@ -150,21 +150,8 @@ export const navLinks = [
         ]
     },
     { label: 'About', href: '#faq' },
-    {
-        label: 'Arcade',
-        href: '#arcade',
-        dropdown: [
-            {
-                section: 'Games',
-                items: [
-                    {
-                        label: 'Marrow Grow',
-                        href: 'https://marrowgrow-v2.vercel.app/',
-                    },
-                ]
-            }
-        ]
-    },
+    // Arcade opens the slime game (Slime Pop Alchemy) directly; no dropdown.
+    { label: 'Arcade', href: 'https://slimepopalchemy.vercel.app/' },
     { label: 'Contact', href: '/contact' }
 ];
 
