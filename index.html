@@ -21,6 +21,17 @@
 
     <title>Jux Studio | 3D, Motion & Web for Brands</title>
 
+    <!-- Canonical address: always the www one, no query string. Set by script because every page is served from this one
+         file; src/App.jsx keeps it right as pages change. (A fixed tag here would tell Google every page is the home page.) -->
+    <script>
+        (function () {
+            var l = document.createElement('link');
+            l.rel = 'canonical';
+            l.href = 'https://www.juxstudio.com' + (location.pathname.replace(/\/+$/, '') || '/');
+            document.head.appendChild(l);
+        })();
+    </script>
+
     <!-- Google Analytics (GA4). Page changes inside the app are counted by GA's own Enhanced Measurement. -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-VNJJB8K4ZS"></script>
     <script>

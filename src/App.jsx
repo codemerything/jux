@@ -10,6 +10,14 @@ const LegalPage = lazy(() => import('./pages/LegalPage'));
 function ScrollToTop() {
     const location = useLocation();
 
+    // Keep the canonical address (first set in index.html) pointing at the page now showing
+    useEffect(() => {
+        const link = document.querySelector('link[rel="canonical"]');
+        if (link) {
+            link.href = `https://www.juxstudio.com${location.pathname.replace(/\/+$/, '') || '/'}`;
+        }
+    }, [location.pathname]);
+
     useEffect(() => {
         if (location.hash) {
             return;
