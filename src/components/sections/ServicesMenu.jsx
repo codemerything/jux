@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import ScratchPrice from '../ui/ScratchPrice';
 import ServiceModal from '../ui/ServiceModal';
 import SmartLink from '../ui/SmartLink';
@@ -152,18 +152,12 @@ export default function ServicesMenu() {
                         </p>
                     </div>
 
-                    <AnimatePresence mode="wait">
-                        <motion.div
-                            key={activeTab}
-                            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6"
-                            initial={{ opacity: 0, y: 12 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -8 }}
-                            transition={{ duration: 0.28, ease: 'easeOut' }}
-                        >
+                    {/* The white cards stay where they are when the tab changes; only what is written on them
+                        swaps. (They used to fade out and back in, which read as a flicker on phones.) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-6">
                             {services.map((service, index) => (
                                 <motion.button
-                                    key={service.name}
+                                    key={index}
                                     onPointerDown={(event) => {
                                         pointerStart.current = { x: event.clientX, y: event.clientY };
                                     }}
@@ -179,6 +173,13 @@ export default function ServicesMenu() {
                                     className="flex flex-col text-left group relative h-full w-full bg-white border border-gray-200 hover:border-gray-300 rounded-3xl hover:shadow-[0_12px_40px_rgba(0,0,0,0.06)] hover:-translate-y-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 transition-all duration-500 min-h-[250px] lg:min-h-[320px]"
                                     style={{ padding: 'clamp(1.5rem, 4vw, 2.5rem)' }}
                                 >
+                                    <motion.div
+                                        key={service.name}
+                                        className="flex w-full flex-1 flex-col"
+                                        initial={{ opacity: 0, y: 6 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        transition={{ duration: 0.24, delay: index * 0.04, ease: 'easeOut' }}
+                                    >
                                     {/* Tech Status Header - Light Mode Version */}
                                     <div className="w-full block mb-2">
                                         <div className="flex items-center gap-3">
@@ -202,10 +203,10 @@ export default function ServicesMenu() {
                                     <div className="mt-auto w-full border-t border-gray-100 pt-5 group-hover:border-gray-200 transition-colors duration-500">
                                         <ScratchPrice price={service.price} />
                                     </div>
+                                    </motion.div>
                                 </motion.button>
                             ))}
-                        </motion.div>
-                    </AnimatePresence>
+                        </div>
                 </div>
             </section>
         </>
