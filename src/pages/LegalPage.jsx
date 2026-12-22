@@ -4,7 +4,7 @@ import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
 
 // Privacy, Terms and Cookies. The text comes from the "Jux Studio website policies" draft.
-// Sam's call (2026-12-21): no legal name or mailing address on the site; people reach us through the contact form.
+// Sam's call (2026-12-21): the name is Jux Studio LLC, no mailing address or email on the site; people reach us through the contact form.
 const EFFECTIVE = 'December 21, 2026';
 
 const ext = { target: '_blank', rel: 'noopener noreferrer' };
@@ -47,7 +47,7 @@ const pages = {
         title: 'Privacy Policy',
         body: (
             <>
-                <P>This policy explains what Jux Studio (&ldquo;we&rdquo;, &ldquo;us&rdquo;) collects when you visit www.juxstudio.com, why we collect it, and the choices you have.</P>
+                <P>This policy explains what Jux Studio LLC (&ldquo;Jux Studio&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) collects when you visit www.juxstudio.com, why we collect it, and the choices you have.</P>
 
                 <H>Information we collect</H>
                 <P><strong className="text-white">What you send us.</strong> When you submit the contact form, we receive your name, email, company, phone number, message, the services you selected, your budget and timeline, and whether you asked for studio updates.</P>
@@ -97,7 +97,7 @@ const pages = {
                 <P>If we change this policy, we will post the new version here and update the effective date.</P>
 
                 <H>Contact</H>
-                <P>Jux Studio. Reach us through the {contactForm}.</P>
+                <P>Jux Studio LLC. Reach us through the {contactForm}.</P>
             </>
         ),
     },
@@ -132,7 +132,7 @@ const pages = {
         title: 'Terms & Conditions',
         body: (
             <>
-                <P>These terms cover your use of www.juxstudio.com, run by Jux Studio (&ldquo;we&rdquo;, &ldquo;us&rdquo;). By using the site, you agree to them. If you do not agree, please do not use the site.</P>
+                <P>These terms cover your use of www.juxstudio.com, run by Jux Studio LLC (&ldquo;Jux Studio&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;). By using the site, you agree to them. If you do not agree, please do not use the site.</P>
 
                 <H>Client projects</H>
                 <P>These terms cover the website only. Project work is governed by the separate written agreement we sign with each client. If the two conflict, the project agreement applies.</P>
