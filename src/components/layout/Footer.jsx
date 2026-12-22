@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+
 export default function Footer() {
     return (
         <footer className="bg-transparent border-t border-white/5 py-5">
@@ -7,16 +9,23 @@ export default function Footer() {
                 </p>
 
                 <nav className="flex items-center gap-6">
-                    {['Terms & Conditions', 'Privacy Policy', 'Cookies', 'Sitemap'].map(item => (
-                        <a
+                    {[['Terms & Conditions', '/terms'], ['Privacy Policy', '/privacy'], ['Cookies', '/cookies']].map(([item, to]) => (
+                        <Link
                             key={item}
-                            href="#"
+                            to={to}
                             className="text-white/30 hover:text-white/60 transition-colors whitespace-nowrap"
                             style={{ fontSize: 'var(--text-xs)' }}
                         >
                             {item}
-                        </a>
+                        </Link>
                     ))}
+                    <a
+                        href="/sitemap.xml"
+                        className="text-white/30 hover:text-white/60 transition-colors whitespace-nowrap"
+                        style={{ fontSize: 'var(--text-xs)' }}
+                    >
+                        Sitemap
+                    </a>
                 </nav>
 
                 <nav className="flex items-center gap-6">

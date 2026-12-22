@@ -5,6 +5,7 @@ import HomePage from './pages/HomePage';
 // The contact page loads as its own chunk, warmed up shortly after the home page settles
 const loadContactPage = () => import('./pages/ContactPage');
 const ContactPage = lazy(loadContactPage);
+const LegalPage = lazy(() => import('./pages/LegalPage'));
 
 function ScrollToTop() {
     const location = useLocation();
@@ -39,6 +40,9 @@ export default function App() {
                 <Routes>
                     <Route path="/" element={<HomePage />} />
                     <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/privacy" element={<LegalPage doc="privacy" />} />
+                    <Route path="/terms" element={<LegalPage doc="terms" />} />
+                    <Route path="/cookies" element={<LegalPage doc="cookies" />} />
                 </Routes>
             </Suspense>
         </>
