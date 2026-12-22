@@ -6,6 +6,7 @@ import HomePage from './pages/HomePage';
 const loadContactPage = () => import('./pages/ContactPage');
 const ContactPage = lazy(loadContactPage);
 const LegalPage = lazy(() => import('./pages/LegalPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function ScrollToTop() {
     const location = useLocation();
@@ -51,6 +52,8 @@ export default function App() {
                     <Route path="/privacy" element={<LegalPage doc="privacy" />} />
                     <Route path="/terms" element={<LegalPage doc="terms" />} />
                     <Route path="/cookies" element={<LegalPage doc="cookies" />} />
+                    {/* Any other address: vercel.json answers these with a 404 status, so add new pages there too */}
+                    <Route path="*" element={<NotFoundPage />} />
                 </Routes>
             </Suspense>
         </>
