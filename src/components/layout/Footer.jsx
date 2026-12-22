@@ -27,19 +27,6 @@ export default function Footer() {
                         Sitemap
                     </a>
                 </nav>
-
-                <nav className="flex items-center gap-6">
-                    {['Instagram', 'LinkedIn', 'Twitter', 'Youtube'].map(item => (
-                        <a
-                            key={item}
-                            href="#"
-                            className="text-white/30 hover:text-white/60 transition-colors whitespace-nowrap"
-                            style={{ fontSize: 'var(--text-xs)' }}
-                        >
-                            {item}
-                        </a>
-                    ))}
-                </nav>
             </div>
         </footer>
     );
