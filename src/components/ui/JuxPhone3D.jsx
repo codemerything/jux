@@ -130,6 +130,9 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
     // The 5 MB video waits until the loading screen is gone; its start frame covers for it
     const [videosMayLoad, setVideosMayLoad] = useState(() => !isBooting());
     useEffect(() => afterBoot(() => setVideosMayLoad(true)), []);
+    // ...and until the phone itself has scrolled into view, so a visitor who never scrolls down to it never downloads it.
+    // (The phone sits just under the first screen, so a margin here would start the download on arrival.)
+    const [phoneNear, setPhoneNear] = useState(false);
     const turnRef = useRef({ service: null, startedAt: -Infinity, direction: 1 });
     const syncVideosRef = useRef(() => {});
     // Two stops may share one video: it gets one <video> element (the first stop's), which plays on across both
@@ -364,6 +367,13 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             });
         }, { rootMargin: '400px' });
         visibilityObserver.observe(container);
+        const nearObserver = new IntersectionObserver((entries) => {
+            if (entries.some((entry) => entry.isIntersecting)) {
+                setPhoneNear(true);
+                nearObserver.disconnect();
+            }
+        });
+        nearObserver.observe(container);
         const handleDocumentVisibility = () => syncVideosRef.current();
         document.addEventListener('visibilitychange', handleDocumentVisibility);
 
@@ -401,6 +411,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
             container.removeEventListener('pointerup', onPointerUp);
             container.removeEventListener('pointercancel', onPointerUp);
             visibilityObserver.disconnect();
+            nearObserver.disconnect();
             viewer?.renderer.domElement.removeEventListener('webglcontextlost', onLost);
             viewer?.renderer.domElement.removeEventListener('webglcontextrestored', onRestored);
             document.removeEventListener('visibilitychange', handleDocumentVisibility);
@@ -449,7 +460,7 @@ export default function JuxPhone3D({ activeService, screenStyles, suspendPlaybac
                             ref={(el) => { videoRefs.current[i] = el; }}
                             src={item.video}
                             crossOrigin="anonymous"
-                            preload={videosMayLoad ? 'auto' : 'none'}
+                            preload={videosMayLoad && phoneNear ? 'auto' : 'none'}
                             playsInline
                             loop
                             muted
