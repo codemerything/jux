@@ -21,8 +21,9 @@
 
     <title>Jux Studio | 3D, Motion & Web for Brands</title>
 
-    <!-- Canonical address: always the www one, no query string. Set by script because every page is served from this one
-         file; src/App.jsx keeps it right as pages change. (A fixed tag here would tell Google every page is the home page.) -->
+    <!-- Canonical address: always the www one, no query string. The build writes a fixed tag for each page in place of this block
+         (scripts/prerender-plugin.js); this script is what runs in local dev. src/App.jsx keeps it right as pages change. -->
+    <!-- canonical:start -->
     <script>
         (function () {
             var l = document.createElement('link');
@@ -31,6 +32,7 @@
             document.head.appendChild(l);
         })();
     </script>
+    <!-- canonical:end -->
 
     <!-- Google Analytics (GA4). Page changes inside the app are counted by GA's own Enhanced Measurement. -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-VNJJB8K4ZS"></script>
@@ -43,6 +45,9 @@
 </head>
 
 <body>
+    <!-- The build fills #root with each page's HTML for search engines (scripts/prerender-plugin.js). It stays hidden until
+         src/main.jsx clears it and draws the real page, so visitors never see the two swap. -->
+    <style>#root[data-prerendered] { display: none; }</style>
     <div id="root"></div>
     <!-- Loading screen, home page only (see src/boot.js). Written here so it is on screen before any script has arrived. -->
     <style>

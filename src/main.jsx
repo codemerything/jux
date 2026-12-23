@@ -4,7 +4,12 @@ import { BrowserRouter } from 'react-router-dom'
 import './index.css'
 import App from './App.jsx'
 
-createRoot(document.getElementById('root')).render(
+// The build leaves each page's HTML in #root for search engines (scripts/prerender-plugin.js). Clear it before drawing the real page.
+const container = document.getElementById('root')
+container.textContent = ''
+container.removeAttribute('data-prerendered')
+
+createRoot(container).render(
     <StrictMode>
         <BrowserRouter>
             <App />

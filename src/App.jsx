@@ -52,7 +52,7 @@ export default function App() {
                     <Route path="/privacy" element={<LegalPage doc="privacy" />} />
                     <Route path="/terms" element={<LegalPage doc="terms" />} />
                     <Route path="/cookies" element={<LegalPage doc="cookies" />} />
-                    {/* Any other address: vercel.json answers these with a 404 status, so add new pages there too */}
+                    {/* Any other address: vercel.json answers these with a 404 status. A new page also needs a line in vercel.json and in scripts/prerender-plugin.js */}
                     <Route path="*" element={<NotFoundPage />} />
                 </Routes>
             </Suspense>

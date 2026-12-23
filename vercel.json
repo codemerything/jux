@@ -2,8 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "routes": [
     { "handle": "filesystem" },
-    { "src": "/(contact|privacy|terms|cookies|Contact|Privacy|Terms|Cookies)/?", "dest": "/index.html" },
-    { "src": "/((?!assets/).*)", "dest": "/index.html", "status": 404 },
+    { "src": "/(?:contact|Contact)/?", "dest": "/contact.html" },
+    { "src": "/(?:privacy|Privacy)/?", "dest": "/privacy.html" },
+    { "src": "/(?:terms|Terms)/?", "dest": "/terms.html" },
+    { "src": "/(?:cookies|Cookies)/?", "dest": "/cookies.html" },
+    { "src": "/((?!assets/).*)", "dest": "/404.html", "status": 404 },
     { "handle": "hit" },
     {
       "src": "/assets/(.*)",
