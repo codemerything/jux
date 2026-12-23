@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 
 const faqItems = [
     {
@@ -74,6 +74,8 @@ export default function CTA() {
                                     <button
                                         type="button"
                                         onClick={() => setOpenIndex(isOpen ? null : index)}
+                                        aria-expanded={isOpen}
+                                        aria-controls={`faq-answer-${index}`}
                                         className="w-full text-left py-8 flex items-center justify-between group focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 transition-colors duration-300"
                                     >
                                         <span
@@ -96,22 +98,22 @@ export default function CTA() {
                                     </button>
 
                                     {/* Silky Animated Answer Container */}
-                                    <AnimatePresence initial={false}>
-                                        {isOpen && (
-                                            <motion.div
-                                                initial={{ height: 0, opacity: 0 }}
-                                                animate={{ height: 'auto', opacity: 1 }}
-                                                exit={{ height: 0, opacity: 0 }}
-                                                transition={{ duration: 0.35, ease: [0.19, 1.0, 0.22, 1.0] }}
-                                            >
-                                                <div className="pb-10 pr-4 md:pr-16">
-                                                    <p className="text-gray-600 leading-relaxed text-lg lg:text-xl">
-                                                        {item.answer}
-                                                    </p>
-                                                </div>
-                                            </motion.div>
-                                        )}
-                                    </AnimatePresence>
+                                    {/* The answer stays in the page when closed (height 0), so search engines can read it. */}
+                                    <motion.div
+                                        id={`faq-answer-${index}`}
+                                        role="region"
+                                        aria-hidden={!isOpen}
+                                        initial={false}
+                                        animate={{ height: isOpen ? 'auto' : 0, opacity: isOpen ? 1 : 0 }}
+                                        transition={{ duration: 0.35, ease: [0.19, 1.0, 0.22, 1.0] }}
+                                        style={{ overflow: 'hidden' }}
+                                    >
+                                        <div className="pb-10 pr-4 md:pr-16">
+                                            <p className="text-gray-600 leading-relaxed text-lg lg:text-xl">
+                                                {item.answer}
+                                            </p>
+                                        </div>
+                                    </motion.div>
                                 </div>
                             );
                         })}
