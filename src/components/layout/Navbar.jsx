@@ -49,8 +49,9 @@ export default function Navbar({ hidden = false }) {
             const navRect = navRef.current?.getBoundingClientRect();
             const probeY = navRect ? navRect.top + navRect.height * 0.5 : 64;
             const lightSectionIds = ['services', 'laptop-services'];
-            const nextLightOverlay = lightSectionIds.some(sectionId => {
-                const section = document.getElementById(sectionId);
+            // The service pages mark their light sections with data-nav-light
+            const lightSections = [...lightSectionIds.map(id => document.getElementById(id)), ...document.querySelectorAll('[data-nav-light]')];
+            const nextLightOverlay = lightSections.some(section => {
                 if (!section) {
                     return false;
                 }
@@ -483,7 +484,7 @@ export default function Navbar({ hidden = false }) {
                                                             <div className="flex flex-wrap gap-2 pr-2">
                                                                 {mobileDropdownItems.map(item => (
                                                                     <SmartLink
-                                                                        key={item.href}
+                                                                        key={item.label}
                                                                         href={resolveHref(item.href)}
                                                                         className={`inline-flex rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors ${mobileChipClassName}`}
                                                                         onClick={() => {

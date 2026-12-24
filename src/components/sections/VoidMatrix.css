@@ -329,6 +329,27 @@
   pointer-events: none;
 }
 
+/* The film (or live drawing) sits exactly over the picture and shows once it is playing */
+.card-pickup-shot {
+  position: relative;
+}
+
+.card-pickup-shot video,
+.card-pickup-shot canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card-pickup-shot video.is-playing,
+.card-pickup-shot canvas.is-playing {
+  opacity: 1;
+}
+
 .card-pickup-label {
   position: absolute;
   bottom: 1.5rem;
@@ -490,123 +511,9 @@
   background-size: 20px 20px;
 }
 
-.network-svg {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  z-index: 10;
-  opacity: 0.9;
-}
-
-.network-path {
-  stroke-width: 1;
-}
-
-.main-path {
-  stroke: url(#mainGradient);
-  stroke-width: 1.5;
-  stroke-dasharray: 1000;
-  stroke-dashoffset: 1000;
-  animation: drawPath 4s ease-out forwards;
-}
-
-@keyframes drawPath {
-  to { stroke-dashoffset: 0; }
-}
-
-.secondary-path {
-  stroke: rgba(255,255,255,0.2);
-  stroke-dasharray: 4 4;
-  stroke-width: 0.5;
-}
-
-.tertiary-path {
-  stroke: rgba(255,255,255,0.1);
-  stroke-width: 0.5;
-}
-
 .node {
   fill: #fff;
   transition: r 0.3s ease;
-}
-
-.node:hover {
-  r: 8;
-}
-
-.dim-node {
-  opacity: 0.5;
-}
-
-.red-node {
-  fill: var(--accent-red);
-}
-
-.scan-line {
-  stroke: rgba(255, 255, 255, 0.05);
-  stroke-width: 1;
-  animation: scan 8s linear infinite;
-}
-
-@keyframes scan {
-  0% { transform: translateY(0); }
-  50% { transform: translateY(400px); }
-  100% { transform: translateY(0); }
-}
-
-/* Floating labels inside visual container */
-.data-label {
-  position: absolute;
-  background: rgba(0,0,0,0.8);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255,255,255,0.1);
-  padding: 0.15rem 0.4rem;
-  border-radius: 2px;
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  z-index: 20;
-}
-
-@media (min-width: 768px) {
-  .data-label {
-    padding: 0.25rem 0.75rem;
-    gap: 0.5rem;
-  }
-}
-
-.top-label {
-  top: 0.5rem;
-  left: 0.5rem;
-}
-
-@media (min-width: 768px) {
-  .top-label {
-    top: 1rem;
-    left: 1rem;
-  }
-}
-
-.label-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: rgba(255,255,255,0.5);
-}
-
-.label-text {
-  font-size: 10px;
-  color: #fff;
-  letter-spacing: 0.1em;
-}
-
-.version-label {
-  position: absolute;
-  bottom: 1rem;
-  right: 1rem;
-  font-size: 10px;
-  color: rgba(255,255,255,0.3);
-  z-index: 20;
 }
 
 .tags-container {
@@ -670,12 +577,9 @@
   }
 }
 
-/* New Amber Card Utilities */
-.text-amber { color: var(--accent-amber); }
-.bg-amber { background-color: var(--accent-amber); }
-.border-amber { border-color: rgba(255, 107, 53, 0.3); }
 
-.pulse-opacity { animation: blink 2s infinite; }
+/* New Amber Card Utilities */
+
 
 .amber-light {
   background-color: var(--accent-amber);
@@ -688,46 +592,12 @@
   50% { opacity: 0.5; box-shadow: 0 0 2px rgba(255, 107, 53, 0.4); }
 }
 
-/* Orbit SVG Animations */
-.orbit-svg {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  z-index: 10;
-  opacity: 0.9;
-}
-
-.orbit-path {
-  stroke: rgba(255,255,255,0.1);
-  stroke-width: 1;
-}
-
-.default-dash { stroke-dasharray: 4 4; stroke: rgba(255,255,255,0.15); }
-.faint-dash { stroke-dasharray: 2 6; stroke: rgba(255,255,255,0.05); }
-
-.orbit-system { transform-origin: 400px 200px; }
-.orbit-ring { transform-origin: 400px 200px; }
-.ring-1 { animation: spin 15s linear infinite; }
-.ring-2 { animation: spin 25s linear infinite reverse; }
-.ring-3 { animation: spin 35s linear infinite; }
-
 @keyframes spin {
   100% { transform: rotate(360deg); }
 }
 
-.pulse-slow {
-  animation: pulse-amber 4s ease-in-out infinite;
-  transform-origin: 400px 200px;
-}
-@keyframes pulse-amber {
-  0%, 100% { opacity: 0.2; transform: scale(1); }
-  50% { opacity: 0.8; transform: scale(2.4); }
-}
-
 /* New Cyan Card Utilities */
 .text-cyan { color: var(--accent-cyan); }
-.bg-cyan { background-color: var(--accent-cyan); }
-.border-cyan { border-color: rgba(0, 240, 255, 0.3); }
 
 .cyan-light {
   background-color: var(--accent-cyan);
@@ -854,9 +724,6 @@
 }
 
 /* New Violet Card Utilities */
-.text-violet { color: var(--accent-violet); }
-.bg-violet { background-color: var(--accent-violet); }
-.border-violet { border-color: rgba(176, 38, 255, 0.3); }
 
 .violet-light {
   background-color: var(--accent-violet);

@@ -4,7 +4,7 @@ import { motion } from 'framer-motion';
 const faqItems = [
     {
         question: "What does a project typically cost?",
-        answer: "Projects start at $10,000. That reflects the scope of what we build, not just renders, but the visual infrastructure your brand runs on. We work with a small number of brands at a time, so the work gets our full attention. The first call is free. No pitch, no deck, just a conversation.",
+        answer: "3D work starts at $2,500. Site rebuilds and rebrands start at $6,000, and most land between $6,000 and $10,000. The first call is free.",
     },
     {
         question: "Do you work with brands that already have a creative team?",
@@ -36,12 +36,13 @@ const faqItems = [
     },
 ];
 
-export default function CTA() {
+// The service pages use this too, with their own questions (src/components/service/blocks.jsx)
+export default function CTA({ service = false, items = faqItems, title = <>Questions we hear <br /> most often.</>, lead = 'Everything you need to know about how we work, what we charge, and what we deliver.' }) {
     const [openIndex, setOpenIndex] = useState(null);
 
     return (
-        <section id="faq" className="relative bg-[#fafafa] py-32" aria-labelledby="cta-heading">
-            <div className="max-w-[1280px] mx-auto px-6 md:px-12 lg:px-16">
+        <section id="faq" className={`relative bg-[#fafafa] ${service ? '-mt-px py-24 md:py-36' : 'py-32'}`} aria-labelledby="cta-heading">
+            <div className={service ? 'mx-auto w-full max-w-[1400px] px-6 md:px-10 lg:px-16' : 'max-w-[1280px] mx-auto px-6 md:px-12 lg:px-16'}>
                 
                 {/* 2-Column Editorial Layout */}
                 <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.5fr] gap-16 lg:gap-24 relative">
@@ -50,19 +51,19 @@ export default function CTA() {
                     <div className="lg:sticky lg:top-32 h-fit">
                         <h2
                             id="cta-heading"
-                            className="font-bold text-gray-900 leading-tight mb-6"
-                            style={{ fontSize: 'clamp(2rem, 4vw, 2.75rem)', letterSpacing: '-0.02em' }}
+                            className={service ? 'mb-6 text-balance text-gray-900' : 'font-bold text-gray-900 leading-tight mb-6'}
+                            style={service ? { fontSize: 'clamp(2rem, 4.6vw, 4rem)', fontWeight: 500, letterSpacing: '-0.035em', lineHeight: 1.02 } : { fontSize: 'clamp(2rem, 4vw, 2.75rem)', letterSpacing: '-0.02em' }}
                         >
-                            Questions we hear <br /> most often.
+                            {title}
                         </h2>
                         <p className="text-gray-500 max-w-sm leading-relaxed text-lg lg:text-xl">
-                            Everything you need to know about how we work, what we charge, and what we deliver.
+                            {lead}
                         </p>
                     </div>
 
                     {/* Right Column: Accordion List */}
                     <div className="flex flex-col border-t border-gray-200">
-                        {faqItems.map((item, index) => {
+                        {items.map((item, index) => {
                             const isOpen = openIndex === index;
                             
                             return (
@@ -79,7 +80,7 @@ export default function CTA() {
                                         className="w-full text-left py-8 flex items-center justify-between group focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 transition-colors duration-300"
                                     >
                                         <span
-                                            className={`font-semibold pr-8 transition-colors duration-300 ${isOpen ? 'text-black' : 'text-gray-500 group-hover:text-black'}`}
+                                            className={`${service ? 'font-medium' : 'font-semibold'} pr-8 transition-colors duration-300 ${isOpen ? 'text-black' : 'text-gray-500 group-hover:text-black'}`}
                                             style={{ fontSize: 'clamp(1.25rem, 2.8vw, 1.75rem)', letterSpacing: '-0.01em', lineHeight: 1.3 }}
                                         >
                                             {item.question}

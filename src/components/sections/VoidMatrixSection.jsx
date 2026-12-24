@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import UnicornScene from '../ui/UnicornScene';
 import VoidCard from '../ui/VoidCard';
+import { playAiDots } from '../ui/aiDots';
+import { TeamPrompt, OneLook } from '../ui/CardFronts';
 import { afterBoot } from '../../boot';
+import juxIdentPhone from '../../../heroImages/cardbacks/jux-ident.mp4';
 import './VoidMatrix.css';
 
 // Re-using the exact slide mapping from LaptopServices
@@ -20,13 +23,62 @@ const laptopWideSlides = Object.fromEntries(
 
 // Phone-size copies of the laptop slides, shown on the back of a picked-up card (the laptop itself
 // is hidden on phones). Card 3's laptop slide is a live shader on desktop; its back uses the still.
-import platformsBack from '../../../heroImages/cardbacks/platforms.svg';
 
 const cardBacks = Object.fromEntries(
     Object.entries(
         import.meta.glob('../../../heroImages/cardbacks/*.webp', { eager: true, import: 'default' })
     ).map(([path, src]) => [path.split('/').pop().replace(/\.[^.]+$/, ''), src])
 );
+
+// The whole JUX ident (20 s, silent) on the Rebrands laptop. Until it has a frame, its first frame stands in as a picture. It
+// downloads and plays only while the laptop is on screen; with reduced motion on, it stays on the plain logo.
+function LaptopFilm({ src, poster }) {
+    const ref = useRef(null);
+
+    useEffect(() => {
+        const video = ref.current;
+        if (!video || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) video.play().catch(() => {});
+            else video.pause();
+        }, { threshold: 0.2 });
+        observer.observe(video);
+        return () => observer.disconnect();
+    }, []);
+
+    return (
+        <video ref={ref} src={src} poster={poster} width={1120} height={630} muted loop playsInline preload="none" aria-hidden="true" className="h-full w-full object-cover" />
+    );
+}
+
+// The dot swarm on the AI Consulting & Training laptop: Claude, ChatGPT, Gemini, Midjourney. It runs only while the laptop is on
+// screen; with reduced motion on, the still with all four logos stays.
+function LaptopDots({ still }) {
+    const ref = useRef(null);
+
+    useEffect(() => {
+        const canvas = ref.current;
+        if (!canvas || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+        const swarm = playAiDots(canvas);
+        swarm.pause();
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) swarm.play();
+            else swarm.pause();
+        }, { rootMargin: '100px 0px' });
+        observer.observe(canvas);
+        return () => {
+            observer.disconnect();
+            swarm.stop();
+        };
+    }, []);
+
+    return (
+        <div className="relative h-full w-full bg-black">
+            <img src={still} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            <canvas ref={ref} aria-hidden="true" className="absolute inset-0 h-full w-full object-cover opacity-0 [&.is-playing]:opacity-100" />
+        </div>
+    );
+}
 
 export default function VoidMatrixSection() {
     const [activeService, setActiveService] = useState(0);
@@ -49,7 +101,8 @@ export default function VoidMatrixSection() {
 
     // The pictures further down (laptop slides, card backs) come in as soon as the loading screen is gone, not when they are first needed
     useEffect(() => afterBoot(() => {
-        const later = Object.values(cardBacks).concat(platformsBack, isLaptopVisible ? [laptopWideSlides.wideslide1, laptopWideSlides.wideslide2, laptopWideSlides.wideslide4] : []);
+        const later = [cardBacks['ai-tools'], cardBacks.back2, cardBacks.back3, cardBacks['jux-ident']]
+            .concat(isLaptopVisible ? [laptopWideSlides.wideslide2, laptopWideSlides['jux-ident-start']] : []);
         later.filter(Boolean).forEach((src) => { new Image().src = src; });
     }), [isLaptopVisible]);
 
@@ -147,65 +200,29 @@ export default function VoidMatrixSection() {
                 {/* Left Column: Primary Interaction Cards */}
                 <div className="cards-stack">
                     
-                    {/* Card 1: Digital Infrastructure */}
-                    <div ref={(el) => (cardRefs.current[0] = el)} style={{ scrollMarginTop: '7rem' }}>
+                    {/* Card 1: AI Consulting & Training */}
+                    <div id="service-ai-consulting" ref={(el) => (cardRefs.current[0] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-1"
-                            backImage={platformsBack}
-                            title="Digital Infrastructure"
-                            subtitle="CMS, assets, and deployment move through one stable operating layer."
+                            backImage={cardBacks['ai-tools']}
+                            backMotion={playAiDots}
+                            title={<>AI Consulting<br/>&amp; Training</>}
+                            subtitle="We set up the tools and train your team to use them."
                             statusText="System Live"
                             statusColor="red"
-                            tag1="Schemas" tag2="Assets" tag3="Deploys"
-                            footerTitle="Stop breaking the stack every time content changes."
-                            footerDesc="We build the publishing and asset flow so launches, updates, and experiments stop creating technical debt."
+                            tag1="Tools" tag2="Setup" tag3="Training"
+                            footerTitle="Get your whole team using AI the same way."
+                            footerDesc="We look at the work you do each week, set up the tools worth paying for, and teach your team on your own projects."
                         >
                             <div className="visual-container">
                                 <div className="grid-overlay"></div>
-                                <svg className="network-svg" viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice">
-                                    <defs>
-                                        <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-                                            <feGaussianBlur stdDeviation="3" result="blur" />
-                                            <feMerge>
-                                                <feMergeNode in="blur" />
-                                                <feMergeNode in="SourceGraphic" />
-                                            </feMerge>
-                                        </filter>
-                                        <linearGradient id="mainGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                                            <stop offset="0%" stopColor="rgba(255,255,255,0.1)" />
-                                            <stop offset="50%" stopColor="rgba(255,255,255,1)" />
-                                            <stop offset="100%" stopColor="rgba(255,0,0,0.8)" />
-                                        </linearGradient>
-                                    </defs>
-                                    <path className="network-path secondary-path" d="M100,250 Q300,350 500,250 T700,150" fill="none" />
-                                    <path className="network-path tertiary-path" d="M200,100 L600,300" fill="none" />
-                                    <path className="network-path main-path" d="M100,200 Q250,100 400,200 T700,200" fill="none" />
-                                    {/* Data Packet Core SVG Native Animation */}
-                                    <circle r="4" fill="#ff0000" filter="url(#glow)">
-                                        <animateMotion dur="4s" repeatCount="indefinite" path="M100,200 Q250,100 400,200 T700,200" />
-                                        <animate attributeName="opacity" values="0; 0.8; 0.8; 0" keyTimes="0; 0.15; 0.85; 1" dur="4s" repeatCount="indefinite" />
-                                    </circle>
-                                    
-                                    <g className="nodes">
-                                        <circle cx="100" cy="200" r="3" className="node" />
-                                        <circle cx="400" cy="200" r="5" className="node active-node" filter="url(#glow)" />
-                                        <circle cx="700" cy="200" r="3" className="node" />
-                                        <circle cx="250" cy="120" r="2" className="node dim-node" />
-                                        <circle cx="550" cy="280" r="4" className="node active-node red-node" filter="url(#glow)" />
-                                    </g>
-                                    <line className="scan-line" x1="0" x2="800" y1="0" y2="0" />
-                                </svg>
-                                <div className="data-label top-label">
-                                    <span className="label-dot"></span>
-                                    <span className="label-text dot-matrix">Operational</span>
-                                </div>
-                                <div className="version-label dot-matrix">Matrix_v4.0.1</div>
+                                <TeamPrompt />
                             </div>
                         </VoidCard>
                     </div>
 
                     {/* Card 2: Creative Direction */}
-                    <div ref={(el) => (cardRefs.current[1] = el)} style={{ scrollMarginTop: '7rem' }}>
+                    <div id="service-creative-direction" ref={(el) => (cardRefs.current[1] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-2"
                             backImage={cardBacks.back2}
@@ -219,36 +236,7 @@ export default function VoidMatrixSection() {
                         >
                             <div className="visual-container">
                                 <div className="grid-overlay"></div>
-                                <svg className="orbit-svg" viewBox="0 0 800 400" preserveAspectRatio="xMidYMid slice">
-                                    <defs>
-                                        <filter id="glow-amber" x="-20%" y="-20%" width="140%" height="140%">
-                                            <feGaussianBlur stdDeviation="3" result="blur-amber" />
-                                            <feMerge>
-                                                <feMergeNode in="blur-amber" />
-                                                <feMergeNode in="SourceGraphic" />
-                                            </feMerge>
-                                        </filter>
-                                        <filter id="aura-amber" x="-100%" y="-100%" width="300%" height="300%">
-                                            <feGaussianBlur stdDeviation="12" result="blur" />
-                                        </filter>
-                                    </defs>
-                                    <circle cx="400" cy="200" r="80" fill="none" className="orbit-path" />
-                                    <circle cx="400" cy="200" r="140" fill="none" className="orbit-path default-dash" />
-                                    <circle cx="400" cy="200" r="200" fill="none" className="orbit-path faint-dash" />
-                                    <g className="orbit-system">
-                                        <circle cx="400" cy="200" r="16" fill="var(--accent-amber)" filter="url(#aura-amber)" className="core-aura pulse-slow" />
-                                        <circle cx="400" cy="200" r="13" fill="var(--accent-amber)" className="core-node" />
-                                        <g className="orbit-ring ring-1"><circle cx="480" cy="200" r="5" fill="#fff" opacity="0.8" /></g>
-                                        <g className="orbit-ring ring-2"><circle cx="260" cy="200" r="7" fill="var(--accent-amber)" filter="url(#glow-amber)" /><circle cx="500" cy="299" r="4" fill="#fff" opacity="0.6" /></g>
-                                        <g className="orbit-ring ring-3"><circle cx="200" cy="200" r="9" fill="#fff" opacity="0.9" filter="url(#glow)" /></g>
-                                    </g>
-                                    <line className="scan-line" x1="0" x2="800" y1="0" y2="0" />
-                                </svg>
-                                <div className="data-label top-label border-amber">
-                                    <span className="label-dot bg-amber pulse-opacity"></span>
-                                    <span className="label-text dot-matrix text-amber">Aligning</span>
-                                </div>
-                                <div className="version-label dot-matrix">Strategy_v2.1</div>
+                                <OneLook />
                             </div>
                         </VoidCard>
                     </div>
@@ -282,27 +270,23 @@ export default function VoidMatrixSection() {
                                         <div className="stack-card card-5"><div className="card-ui"><div className="card-ui-line"></div><div className="card-ui-line short"></div></div></div>
                                     </div>
                                 </div>
-                                <div className="data-label top-label border-cyan">
-                                    <span className="label-dot bg-cyan pulse-opacity"></span>
-                                    <span className="label-text dot-matrix text-cyan">Rendering</span>
-                                </div>
-                                <div className="version-label dot-matrix">Sandbox_v1.4</div>
                             </div>
                         </VoidCard>
                     </div>
 
-                    {/* Card 4: Brand Visual Systems */}
-                    <div ref={(el) => (cardRefs.current[3] = el)} style={{ scrollMarginTop: '7rem' }}>
+                    {/* Card 4: Rebrands */}
+                    <div id="service-rebrands" ref={(el) => (cardRefs.current[3] = el)} style={{ scrollMarginTop: '7rem' }}>
                         <VoidCard
                             id="tilt-card-4"
-                            backImage={cardBacks.back4}
-                            title={<>Brand Visual<br/>Systems</>}
-                            subtitle="A modular brand language that holds together across launches, decks, and campaigns."
+                            backImage={cardBacks['jux-ident']}
+                            backVideo={juxIdentPhone}
+                            title="Rebrands"
+                            subtitle="One look across your site, packaging, ads and social."
                             statusText="System Sync"
                             statusColor="violet"
                             tag1="Type" tag2="Tokens" tag3="Kits"
-                            footerTitle="Make every brand touchpoint feel like the same company."
-                            footerDesc="We turn visual decisions into a repeatable system so site, campaigns, decks, and launches stay aligned."
+                            footerTitle="Give your brand a new look, then use it everywhere."
+                            footerDesc="We set the colors, type and image style once, then apply them to everything your customers see."
                         >
                             <div className="visual-container">
                                 <div className="grid-overlay"></div>
@@ -331,10 +315,6 @@ export default function VoidMatrixSection() {
                                        </div>
                                     </div>
                                 </div>
-                                <div className="data-label top-label border-violet">
-                                    <span className="label-dot bg-violet pulse-opacity"></span>
-                                    <span className="label-text dot-matrix text-violet">Interpolating</span>
-                                </div>
                             </div>
                         </VoidCard>
                     </div>
@@ -355,8 +335,8 @@ export default function VoidMatrixSection() {
                                             exit={{ opacity: 0 }}
                                             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                                         >
-                                            {activeService === 0 && laptopWideSlides.wideslide1 ? (
-                                                <img src={isLaptopVisible ? laptopWideSlides.wideslide1 : undefined} alt="" className="h-auto w-full self-start" />
+                                            {activeService === 0 ? (
+                                                isLaptopVisible && <LaptopDots still={cardBacks['ai-tools']} />
                                             ) : activeService === 1 && laptopWideSlides.wideslide2 ? (
                                                 <img src={isLaptopVisible ? laptopWideSlides.wideslide2 : undefined} alt="" className="h-full w-auto max-w-none" />
                                             ) : activeService === 2 ? (
@@ -373,8 +353,8 @@ export default function VoidMatrixSection() {
                                                         ariaHidden
                                                     />}
                                                 </div>
-                                            ) : activeService === 3 && laptopWideSlides.wideslide4 ? (
-                                                <img src={isLaptopVisible ? laptopWideSlides.wideslide4 : undefined} alt="" className="h-auto w-full self-start" />
+                                            ) : activeService === 3 && laptopWideSlides['jux-ident'] ? (
+                                                isLaptopVisible && <LaptopFilm src={laptopWideSlides['jux-ident']} poster={laptopWideSlides['jux-ident-start']} />
                                             ) : (
                                                 <div className="p-8 text-center transition-all duration-500">
                                                     <div className="laptop-glow"></div>

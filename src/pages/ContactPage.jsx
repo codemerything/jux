@@ -8,9 +8,10 @@ const serviceOptions = [
     '3D & Packshots',
     'Motion & Creative',
     'Web & Interactive',
+    'AI Consulting & Training',
 ];
 
-const budgetOptions = ['$5K', '$10K', '$20K', '$40K', '$75K+'];
+const budgetOptions = ['$2.5K', '$5K', '$10K', '$20K', '$40K', '$75K+'];
 const timelineOptions = ['02 WEEKS', '04 WEEKS', '06 WEEKS', '08 WEEKS', '12 WEEKS'];
 const formspreeFormId = import.meta.env.VITE_FORMSPREE_FORM_ID;
 
@@ -270,7 +271,7 @@ export default function ContactPage() {
         subscribe: false,
     });
     const [selectedServices, setSelectedServices] = useState(['3D & Packshots']);
-    const [budgetIndex, setBudgetIndex] = useState(0);
+    const [budgetIndex, setBudgetIndex] = useState(1); // starts on $5K
     const [timelineIndex, setTimelineIndex] = useState(0);
     const [submitState, setSubmitState] = useState('idle');
     const [submitMessage, setSubmitMessage] = useState('');
@@ -350,7 +351,7 @@ export default function ContactPage() {
                 subscribe: false,
             });
             setSelectedServices(['3D & Packshots']);
-            setBudgetIndex(0);
+            setBudgetIndex(1);
             setTimelineIndex(2);
         } catch (error) {
             setSubmitState('error');
@@ -492,7 +493,7 @@ export default function ContactPage() {
                                 <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
                                     What are you looking for?
                                 </p>
-                                <div className="grid gap-2.5 sm:grid-cols-3">
+                                <div className="grid gap-2.5 sm:grid-cols-2">
                                     {serviceOptions.map((service) => {
                                         const isSelected = selectedServices.includes(service);
 

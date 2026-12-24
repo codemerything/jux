@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { servicePages } from '../../data/servicePages';
 
 export default function Footer() {
     return (
@@ -8,8 +9,8 @@ export default function Footer() {
                     &copy; 2026 Jux Studio
                 </p>
 
-                <nav className="flex items-center gap-6">
-                    {[['Terms & Conditions', '/terms'], ['Privacy Policy', '/privacy'], ['Cookies', '/cookies']].map(([item, to]) => (
+                <nav className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    {[...Object.values(servicePages).map(page => [page.name, page.url]), ['Terms & Conditions', '/terms'], ['Privacy Policy', '/privacy'], ['Cookies', '/cookies']].map(([item, to]) => (
                         <Link
                             key={item}
                             to={to}

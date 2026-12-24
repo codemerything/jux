@@ -8,12 +8,7 @@ export const phoneServices = [
         price: 'Project basis',
         stat: '0',
         statLabel: 'Reshoots Required',
-        displayLabel: '3D RENDERING',
-        testimonial: {
-            quote: 'Jux delivered in two weeks what our last studio took three months to get wrong.',
-            author: 'Maya Chen',
-            title: 'Founder, Aura Botanicals'
-        }
+        displayLabel: '3D RENDERING'
     },
     {
         id: 2,
@@ -23,12 +18,7 @@ export const phoneServices = [
         price: 'Project basis',
         stat: '60fps',
         statLabel: 'Delivered Standard',
-        displayLabel: 'MOTION',
-        testimonial: {
-            quote: 'Our social stopped the scroll the first day the new assets went live.',
-            author: 'Jordan Ellis',
-            title: 'Brand Lead, Solstice'
-        }
+        displayLabel: 'MOTION'
     },
     {
         id: 3,
@@ -38,27 +28,17 @@ export const phoneServices = [
         price: 'Project basis',
         stat: '∞',
         statLabel: 'SKU Variations',
-        displayLabel: 'PACKSHOTS',
-        testimonial: {
-            quote: 'We rebranded 12 SKUs in a week. That used to mean a week in a studio per product.',
-            author: 'Sam Torres',
-            title: 'Creative Dir, Vela'
-        }
+        displayLabel: 'PACKSHOTS'
     },
     {
         id: 4,
-        title: 'Web & App Development',
+        title: 'Websites & Apps',
         anchorId: 'service-web-and-app-development',
-        description: 'We build the pages, tools, and experiences your product lives inside. Interactive product viewers. Custom storefronts. Performance-first builds.',
+        description: 'Full site rebuilds, Shopify stores, app design and the back end that runs them. Interactive product viewers when you need one.',
         price: 'Project basis',
         stat: '<2s',
         statLabel: 'Target Load Time',
-        displayLabel: 'DEVELOPMENT',
-        testimonial: {
-            quote: 'They built our custom product configurator in three weeks. The conversion lift was immediate.',
-            author: 'Priya Nair',
-            title: 'CEO, Luminos Labs'
-        }
+        displayLabel: 'DEVELOPMENT'
     }
 ];
 
@@ -71,12 +51,7 @@ export const laptopServices = [
         description: 'Not just what\'s visible. The systems underneath: CMS architecture, asset pipelines, deployment, integrations. Built to scale when you do.',
         price: 'Project basis',
         displayLabel: 'INFRASTRUCTURE',
-        displayContent: 'System: Optimized',
-        testimonial: {
-            quote: 'We finally have a pipeline that doesn\'t break every time we update a product page.',
-            author: 'Marcus Webb',
-            title: 'CTO, Grove Supply'
-        }
+        displayContent: 'System: Optimized'
     },
     {
         id: 2,
@@ -85,12 +60,7 @@ export const laptopServices = [
         description: 'Don\'t have a brief? Good. Tell us what\'s not working. We\'ll figure out the rest, from visual concept to final execution.',
         price: 'Project basis',
         displayLabel: 'CREATIVE DIRECTION',
-        displayContent: 'Concept → Execution',
-        testimonial: {
-            quote: 'They asked the right questions before touching a single file.',
-            author: 'Isabel Reyes',
-            title: 'Founder, FORMA'
-        }
+        displayContent: 'Concept → Execution'
     },
     {
         id: 3,
@@ -99,12 +69,7 @@ export const laptopServices = [
         description: 'Configurators, 3D viewers, and AR-ready assets. Let your customer explore the product before they buy it.',
         price: 'Project basis',
         displayLabel: 'INTERACTIVE',
-        displayContent: 'Explore in 3D',
-        testimonial: {
-            quote: 'The 3D viewer turned our product page into something customers actually explored instead of skimmed.',
-            author: 'Nina Park',
-            title: 'Ecommerce Lead, Northline'
-        }
+        displayContent: 'Explore in 3D'
     },
     {
         id: 4,
@@ -113,12 +78,7 @@ export const laptopServices = [
         description: 'A consistent visual language across every format, product pages, ads, emails, and retail decks. Built once. Used everywhere.',
         price: 'Project basis',
         displayLabel: 'VISUAL SYSTEM',
-        displayContent: 'Assets: Ready',
-        testimonial: {
-            quote: 'For the first time, our campaigns, decks, and site all felt like they came from the same brand.',
-            author: 'Elena Brooks',
-            title: 'Marketing Director, Vale Studio'
-        }
+        displayContent: 'Assets: Ready'
     }
 ];
 
@@ -132,8 +92,9 @@ export const navLinks = [
             {
                 section: 'Visual',
                 items: [
-                    { label: '3D Product Rendering', href: '#service-3d-product-rendering' },
-                    { label: 'Animation & Motion', href: '#service-animation-and-motion' },
+                    { label: '3D Product Rendering', href: '/3d-product-rendering' },
+                    { label: 'Cannabis Packaging', href: '/cannabis-packaging-renders' },
+                    { label: '3D Product Animation', href: '/3d-product-animation' },
                     { label: 'Packshot Sets', href: '#service-packshot-sets' },
                     { label: 'Creative Direction', href: '#service-creative-direction' },
                 ]
@@ -141,10 +102,10 @@ export const navLinks = [
             {
                 section: 'Digital',
                 items: [
-                    { label: 'Web & App Development', href: '#service-web-and-app-development' },
-                    { label: 'Digital Infrastructure', href: '#service-digital-infrastructure' },
-                    { label: 'Interactive Experiences', href: '#service-interactive-product-experiences' },
-                    { label: 'Brand Visual Systems', href: '#service-brand-visual-systems' },
+                    { label: 'Websites & Apps', href: '#service-web-and-app-development' },
+                    { label: 'AI Consulting & Training', href: '#service-ai-consulting' },
+                    { label: '3D Product Viewers', href: '/shopify-3d-product-viewer' },
+                    { label: 'Rebrands', href: '#service-rebrands' },
                 ]
             }
         ]

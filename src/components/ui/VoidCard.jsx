@@ -6,12 +6,14 @@ export default function VoidCard({
     title, 
     subtitle, 
     backImage,
+    backVideo,
+    backMotion,
     footerTitle,
     footerDesc,
     isVisible = true,
     children 
 }) {
-    const { wrapperRef, cardRef, isActive } = useCardTilt();
+    const { wrapperRef, cardRef, isActive } = useCardTilt(backMotion);
 
     return (
         <div 
@@ -19,6 +21,7 @@ export default function VoidCard({
             ref={wrapperRef}
             id={id}
             data-back-src={backImage}
+            data-back-video={backVideo}
             style={{ 
                 opacity: isVisible ? 1 : 0, 
                 transform: isVisible ? 'translateY(0)' : 'translateY(20px)',

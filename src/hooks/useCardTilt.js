@@ -12,7 +12,7 @@ const JUX_MARK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 60 216 186
 // on a spring, a flick spins it and it lands on the nearest face (the back carries the Jux mark).
 // Tap off the card, the close button or Escape puts it back. The page itself is never locked:
 // only touches that start on the overlay are kept from scrolling, and the overlay always closes.
-function attachPickupCard(wrapper, card) {
+function attachPickupCard(wrapper, card, backMotion) {
     let session = null;
 
     const open = () => {
@@ -50,6 +50,25 @@ function attachPickupCard(wrapper, card) {
             back.querySelector('.card-pickup-shot').appendChild(shot);
             back.classList.add('has-shot');
         }
+        // A silent film over that picture (its first frame is the same picture). It is fetched on the tap, and shows once it really
+        // plays, so if a phone won't play it the picture is still there. Safari may pause a video while it is hidden (the back is,
+        // until the card has turned): render() starts it again when the back comes into view.
+        let film = null;
+        if (backSrc && wrapper.dataset.backVideo && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            film = document.createElement('video');
+            film.muted = true;
+            film.loop = true;
+            film.playsInline = true;
+            film.setAttribute('muted', '');
+            film.setAttribute('playsinline', '');
+            film.setAttribute('aria-hidden', 'true');
+            film.disablePictureInPicture = true;
+            film.addEventListener('playing', () => film.classList.add('is-playing'), { once: true });
+            film.src = wrapper.dataset.backVideo;
+            back.querySelector('.card-pickup-shot').appendChild(film);
+        }
+        // Or something drawn live over the picture: backMotion(canvas) starts it and returns a way to stop it
+        let motion = null;
 
         const close = document.createElement('button');
         close.type = 'button';
@@ -60,6 +79,19 @@ function attachPickupCard(wrapper, card) {
         rotor.append(front, back);
         overlay.append(rotor, close);
         document.body.appendChild(overlay);
+        // The copy's drawing carries on from where the card's is, instead of starting over
+        const loops = (el) => (el.getAnimations?.({ subtree: true }) ?? []).filter((loop) => loop.animationName);
+        const running = loops(card);
+        loops(front).forEach((copy, i) => {
+            if (running[i]?.animationName === copy.animationName) copy.currentTime = running[i].currentTime;
+        });
+        film?.play().catch(() => {}); // inside the tap, which phones accept even in Low Power Mode
+        if (backSrc && backMotion && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            const canvas = document.createElement('canvas');
+            canvas.setAttribute('aria-hidden', 'true');
+            back.querySelector('.card-pickup-shot').appendChild(canvas);
+            motion = backMotion(canvas);
+        }
         card.style.visibility = 'hidden';
 
         const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -79,6 +111,7 @@ function attachPickupCard(wrapper, card) {
         let closeAt = 0;
         let last = 0;
         let frameId = null;
+        let backShown = false;
 
         const spring = (key, speed, to, stiffness, damping, dt) => {
             st[speed] += (stiffness * (to - st[key]) - damping * st[speed]) * dt;
@@ -115,6 +148,8 @@ function attachPickupCard(wrapper, card) {
             const frontSide = Math.cos(st.ry) >= 0;
             front.style.visibility = frontSide ? 'visible' : 'hidden';
             back.style.visibility = frontSide ? 'hidden' : 'visible';
+            if (film && !frontSide && !backShown && film.paused) film.play().catch(() => {});
+            backShown = !frontSide;
             // The old gloss: the soft white glare, moved by the card's angle
             const lean = Math.sin(st.ry);
             const gx = `${(40 - lean * 45).toFixed(1)}%`;
@@ -129,6 +164,12 @@ function attachPickupCard(wrapper, card) {
             if (frameId !== null) window.cancelAnimationFrame(frameId);
             window.removeEventListener('keydown', onKey);
             window.removeEventListener('resize', requestClose);
+            motion?.stop();
+            if (film) { // let go of the film's memory and download
+                film.pause();
+                film.removeAttribute('src');
+                film.load();
+            }
             overlay.remove();
             card.style.visibility = '';
             session = null;
@@ -233,8 +274,9 @@ function attachPickupCard(wrapper, card) {
 /**
  * High-performance 3D hover physics hook for Void Matrix cards.
  * Manages dual-device interaction (mouse tracked dragging + touch discrete tapping).
+ * backMotion (optional, the same function for the card's whole life): draws on the back of a picked-up card, see attachPickupCard.
  */
-export function useCardTilt() {
+export function useCardTilt(backMotion) {
     const wrapperRef = useRef(null);
     const cardRef = useRef(null);
     const [isActive, setIsActive] = useState(false);
@@ -248,7 +290,7 @@ export function useCardTilt() {
         // Phones: tapping a card picks it up
         // (see attachPickupCard). In the page the cards stay still, so scrolling past them is calm.
         if (HOLO_ENABLED && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
-            return attachPickupCard(wrapper, card);
+            return attachPickupCard(wrapper, card, backMotion);
         }
 
         let enterTimeout;
@@ -356,7 +398,7 @@ export function useCardTilt() {
             wrapper.removeEventListener('touchend', handleTouchEnd);
             clearTimeout(enterTimeout);
         };
-    }, []);
+    }, [backMotion]);
 
     return { wrapperRef, cardRef, isActive };
 }

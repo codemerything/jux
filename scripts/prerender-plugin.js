@@ -13,12 +13,15 @@ import { build } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { servicePages } from '../src/data/servicePages.js';
 
 const SITE = 'https://www.juxstudio.com';
 
 // file: what gets written into the build folder. url: the address rendered. No title/description = keep the ones in index.html.
 export const PAGES = [
     { url: '/', file: 'index.html' },
+    // Addresses, titles and descriptions for the service pages live with their questions in src/data/servicePages.js
+    ...Object.values(servicePages),
     {
         url: '/contact',
         file: 'contact.html',
@@ -52,6 +55,28 @@ const escapeAttr = value => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 const CANONICAL_BLOCK = /<!-- canonical:start -->[\s\S]*?<!-- canonical:end -->/;
 const ROOT = '<div id="root"></div>';
 
+// Structured data for a service page: what the service is, who provides it, and where the page sits in the site
+const serviceData = page => ({
+    '@context': 'https://schema.org',
+    '@graph': [
+        {
+            '@type': 'Service',
+            name: page.name,
+            serviceType: page.serviceType,
+            description: page.description,
+            url: `${SITE}${page.url}`,
+            provider: { '@type': 'Organization', name: 'Jux Studio', legalName: 'Jux Studio LLC', url: `${SITE}/` },
+        },
+        {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+                { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE}/` },
+                { '@type': 'ListItem', position: 2, name: page.name, item: `${SITE}${page.url}` },
+            ],
+        },
+    ],
+});
+
 function pageHtml(template, page, body) {
     for (const [name, pattern] of [['root element', ROOT], ['canonical block', CANONICAL_BLOCK], ['title', /<title>[\s\S]*?<\/title>/], ['description', /<meta name="description"[\s\S]*?\/>/]]) {
         if (typeof pattern === 'string' ? !template.includes(pattern) : !pattern.test(template)) {
@@ -72,6 +97,9 @@ function pageHtml(template, page, body) {
         html = html.replace(/<meta name="description"[\s\S]*?\/>/, () => `<meta name="description" content="${escapeAttr(page.description)}" />`);
     } else if (page.notFound) {
         html = html.replace(/<meta name="description"[\s\S]*?\/>\s*/, '');
+    }
+    if (page.serviceType) {
+        html = html.replace('</head>', () => `    <script type="application/ld+json">${JSON.stringify(serviceData(page)).replace(/</g, '\\u003c')}</script>\n</head>`);
     }
     return html;
 }

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useEffect, useRef } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 
@@ -6,6 +6,10 @@ import HomePage from './pages/HomePage';
 const loadContactPage = () => import('./pages/ContactPage');
 const ContactPage = lazy(loadContactPage);
 const LegalPage = lazy(() => import('./pages/LegalPage'));
+const RenderingPage = lazy(() => import('./pages/services/RenderingPage'));
+const CannabisPage = lazy(() => import('./pages/services/CannabisPage'));
+const AnimationPage = lazy(() => import('./pages/services/AnimationPage'));
+const ViewerPage = lazy(() => import('./pages/services/ViewerPage'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 function ScrollToTop() {
@@ -19,8 +23,18 @@ function ScrollToTop() {
         }
     }, [location.pathname]);
 
+    const arrivedAt = useRef(null);
+
     useEffect(() => {
+        const arriving = arrivedAt.current !== location.pathname;
+        arrivedAt.current = location.pathname;
+
         if (location.hash) {
+            // On a page already open the browser does the jump. Coming from another page, or from a shared link, the section
+            // did not exist yet when the browser looked for it, so jump there once.
+            if (arriving) {
+                document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant', block: 'start' });
+            }
             return;
         }
 
@@ -49,6 +63,10 @@ export default function App() {
                 <Routes>
                     <Route path="/" element={<HomePage />} />
                     <Route path="/contact" element={<ContactPage />} />
+                    <Route path="/3d-product-rendering" element={<RenderingPage />} />
+                    <Route path="/cannabis-packaging-renders" element={<CannabisPage />} />
+                    <Route path="/3d-product-animation" element={<AnimationPage />} />
+                    <Route path="/shopify-3d-product-viewer" element={<ViewerPage />} />
                     <Route path="/privacy" element={<LegalPage doc="privacy" />} />
                     <Route path="/terms" element={<LegalPage doc="terms" />} />
                     <Route path="/cookies" element={<LegalPage doc="cookies" />} />

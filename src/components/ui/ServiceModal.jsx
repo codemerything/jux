@@ -134,81 +134,81 @@ const processData = {
             },
         ],
     },
-    'Web & App Development': {
-        tagline: 'Custom builds. Performance-first. No templates.',
+    'Websites & Apps': {
+        tagline: 'Full site rebuilds, Shopify stores, app design and back end.',
         timeline: '4–10 weeks',
         steps: [
             {
                 num: '01',
-                title: 'Architecture',
-                desc: 'We map the full build, data flow, integrations, and component structure before writing a line of code.',
+                title: 'Plan',
+                desc: 'We list the pages, plugins and connections you need before any building starts.',
             },
             {
                 num: '02',
-                title: 'Design system',
-                desc: 'All tokens, components, and layouts agreed upfront. No redesigns mid-sprint.',
+                title: 'Design',
+                desc: 'You approve how the main pages look, on phone and desktop, before we build them.',
             },
             {
                 num: '03',
-                title: 'Sprint build',
-                desc: 'Development in defined sprints with regular check-ins. You see working software, not progress updates.',
+                title: 'Build',
+                desc: 'We build on a private copy, so you can click through it as it comes together.',
             },
             {
                 num: '04',
-                title: 'Launch & handoff',
-                desc: 'Performance audit, QA sweep, and full documentation. You own it, you can run it.',
+                title: 'Launch',
+                desc: 'We test it, put it live and show your team how to update it.',
             },
         ],
     },
-    'Brand Visual System': {
-        tagline: 'One visual language. Every format, every channel.',
+    'Rebrands': {
+        tagline: 'One look across your site, packaging, ads and social.',
         timeline: '4–6 weeks',
         steps: [
             {
                 num: '01',
-                title: 'Brand audit',
-                desc: 'We assess everything you have, what works, what conflicts, and what is missing entirely.',
+                title: 'Review',
+                desc: 'We go through everything you have now: site, packaging, ads and social.',
             },
             {
                 num: '02',
-                title: 'System design',
-                desc: 'Core visual tokens: color, typography, spacing, motion, and iconography, built to scale.',
+                title: 'New look',
+                desc: 'Colors, type and image style, shown on your real products for you to approve.',
             },
             {
                 num: '03',
-                title: 'Asset library',
-                desc: 'Rendered versions of every asset type you need: product, social, editorial, retail, digital.',
+                title: 'Roll it out',
+                desc: 'We apply it everywhere your customers see you.',
             },
             {
                 num: '04',
-                title: 'Rollout guide',
-                desc: 'How to apply the system across every channel. Your team can execute without coming back to us.',
+                title: 'Hand it over',
+                desc: 'You get the files and a short guide, so your team can keep it going without us.',
             },
         ],
     },
-    'Digital Infrastructure': {
-        tagline: 'CMS, asset pipelines, integrations. Built to scale.',
-        timeline: '3–6 weeks',
+    'AI Consulting & Training': {
+        tagline: 'We set up the tools and train your team to use them.',
+        timeline: 'Varies by scope',
         steps: [
             {
                 num: '01',
-                title: 'Current state audit',
-                desc: 'We map your existing tools, pipelines, and breakpoints. No assumptions.',
+                title: 'Find the work',
+                desc: 'We sit down with your team and see where the hours go each week.',
             },
             {
                 num: '02',
-                title: 'Architecture blueprint',
-                desc: 'A clear build plan before touching anything. You approve the structure before we implement.',
+                title: 'Pick the tools',
+                desc: 'We tell you which tools are worth paying for and which to skip.',
             },
             {
                 num: '03',
-                title: 'Implementation',
-                desc: 'CMS setup, third-party integrations, asset delivery pipeline, and deployment configuration.',
+                title: 'Set them up',
+                desc: 'We load them with your brand, your products and your rules.',
             },
             {
                 num: '04',
-                title: 'Handoff & documentation',
-                desc: 'Full written documentation and team onboarding. You run it from day one.',
+                title: 'Train the team',
+                desc: 'Live sessions with your people, using your own projects.',
             },
         ],
     },
@@ -222,7 +222,8 @@ export default function ServiceModal({ service, onClose }) {
     const touchStartYRef = useRef(0);
     const isOpen = Boolean(service);
     const data = processData[renderedService?.name];
-    const modalPrice = renderedService?.price?.replace(/^from\s+/i, '') ?? '';
+    const hasStartingPrice = /^from\s/i.test(renderedService?.price ?? '');
+    const modalPrice = renderedService?.price?.replace(/^from\s+/i, '').replace(/^on enquiry$/i, 'On enquiry') ?? '';
 
     useEffect(() => {
         if (!service) {
@@ -476,7 +477,7 @@ export default function ServiceModal({ service, onClose }) {
                                         className="text-white/30 uppercase tracking-widest font-semibold leading-none mb-0"
                                         style={{ fontSize: 'var(--text-xs)' }}
                                     >
-                                        Starting from
+                                        {hasStartingPrice ? 'Starting from' : 'Price'}
                                     </p>
                                     <p
                                         className="-mt-1 font-bold leading-[0.92] text-white"
